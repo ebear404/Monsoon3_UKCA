@@ -54,17 +54,14 @@ CONTAINS
 SUBROUTINE ukca_main1(error_code_ptr, timestep_number, current_time,           &
                       environ_ptrs, r_theta_levels, r_rho_levels,              &
                       diagnostics, all_tracers, all_ntp,                       &
-                      previous_time, eta_theta_levels,                         &
-                      error_message, error_routine)
+                      previous_time, error_message, error_routine)
 ! ----------------------------------------------------------------------
 
-USE ukca_missing_data_mod, ONLY: imdi, rmdi
-USE ukca_config_constants_mod, ONLY: boltzmann, avogadro, rho_so4
+USE missing_data_mod, ONLY: rmdi
 
 USE ukca_config_specification_mod, ONLY: ukca_config, glomap_config,           &
                                          i_ukca_activation_arg,                &
                                          l_ukca_config_available,              &
-                                         i_age_reset_by_height,                &
                                          int_method_nr, int_method_be_explicit,&
                                          glomap_variables
 
@@ -106,8 +103,7 @@ USE ukca_environment_fields_mod, ONLY:                                         &
     dust_div4,              dust_div5,            dust_div6,                   &
     interf_z,               grid_surf_area,       grid_area_fullht,            &
     grid_volume,            photol_rates,         ext_cg_flash,                &
-    ext_ic_flash,           co2_interactive,      grid_airmass,                &
-    rel_humid_frac,         rel_humid_frac_clr,   qsvp
+    ext_ic_flash,           co2_interactive,      grid_airmass
 
 USE ukca_pr_inputs_mod, ONLY: ukca_pr_inputs
 
@@ -134,7 +130,8 @@ USE ukca_um_legacy_mod, ONLY:                                                  &
     autotune_stop_region,                                                      &
     rh_z_top_theta, a_realhd,                                                  &
     delta_lambda, delta_phi,                                                   &
-    rad_ait, rad_acc, chi, sigma,                                              &
+    l_um_atmos_ukca_humidity, atmos_ukca_humidity, rhcrit, lsp_qclear,         &
+    rad_ait, rad_acc, chi, sigma, pi,                                          &
     stashwork34, stashwork38, stashwork50,                                     &
     copydiag, copydiag_3d, stashcode_glomap_sec, len_stlist, stindex,          &
     stlist, num_stash_levels, stash_levels, si, sf, si_last,                   &
@@ -145,13 +142,13 @@ USE ukca_um_legacy_mod, ONLY:                                                  &
     UKCA_diag_sect,                                                            &
     item1_nitrate_diags, item1_nitrate_noems, itemN_nitrate_diags,             &
     item1_dust3mode_diags, itemN_dust3mode_diags,                              &
-    item1_microplastic_diags, itemN_microplastic_diags,                        &
     mype,                                                                      &
     gg => g, planet_radius
 #else
 USE ukca_um_legacy_mod, ONLY:                                                  &
     delta_lambda, delta_phi,                                                   &
-    rad_ait, rad_acc, chi, sigma,                                              &
+    l_um_atmos_ukca_humidity, atmos_ukca_humidity, rhcrit, lsp_qclear,         &
+    rad_ait, rad_acc, chi, sigma, pi,                                          &
     stashwork34, stashwork38, stashwork50,                                     &
     copydiag, copydiag_3d, stashcode_glomap_sec, len_stlist, stindex,          &
     stlist, num_stash_levels, stash_levels, si, sf, si_last,                   &
@@ -162,7 +159,6 @@ USE ukca_um_legacy_mod, ONLY:                                                  &
     UKCA_diag_sect,                                                            &
     item1_nitrate_diags, item1_nitrate_noems, itemN_nitrate_diags,             &
     item1_dust3mode_diags, itemN_dust3mode_diags,                              &
-    item1_microplastic_diags, itemN_microplastic_diags,                        &
     mype,                                                                      &
     gg => g, planet_radius
 #endif
@@ -176,6 +172,7 @@ USE ukca_tracer_vars,       ONLY: trmol_post_chem
 USE ukca_cspecies,          ONLY: c_species, c_na_species, n_bro, n_h2o,       &
                                   n_hcl, n_no2, n_o3,                          &
                                   ukca_calc_cspecies, n_passive
+USE chemistry_constants_mod, ONLY: boltzmann, avogadro, rho_so4
 USE ukca_tropopause,        ONLY:                                              &
     p_tropopause,           theta_trop,            pv_trop,                    &
     tropopause_level,       l_stratosphere,        ukca_calc_tropopause
@@ -226,15 +223,17 @@ USE ukca_mode_diags_mod,    ONLY: ukca_mode_diags_alloc, ukca_mode_diags,      &
                                   l_ukca_cmip6_diags,                          &
                                   l_ukca_pm_diags
 USE ukca_age_air_mod,       ONLY: ukca_age_air
+USE level_heights_mod,      ONLY: eta_theta_levels
 USE ereport_mod,            ONLY: ereport
+USE missing_data_mod,       ONLY: imdi
 USE ukca_calc_cloud_ph_mod, ONLY: ukca_calc_cloud_ph
-USE ukca_constants,         ONLY: pi, H_plus
+USE ukca_constants,         ONLY: H_plus
 
 USE umPrintMgr, ONLY: umMessage, umPrint, PrintStatus, PrStatus_Oper,          &
                       PrStatus_Min
 
 USE ukca_tracers_mod,       ONLY: all_tracers_names, n_tracers
-USE ukca_ntp_mod,           ONLY: ntp_type, name2ntpindex, dim_ntp
+USE ukca_ntp_mod,           ONLY: ntp_type, name2ntpindex
 
 USE errormessagelength_mod, ONLY: errormessagelength
 
@@ -249,7 +248,7 @@ USE ukca_error_mod, ONLY: maxlen_message, maxlen_procname,                     &
                           errcode_ukca_uninit, errcode_env_req_uninit,         &
                           errcode_env_field_missing,                           &
                           errcode_env_field_mismatch,                          &
-                          errcode_value_missing, errcode_value_invalid
+                          errcode_value_missing
 
 USE ukca_environment_check_mod, ONLY: check_environment
 
@@ -290,16 +289,10 @@ TYPE(diagnostics_type), INTENT(IN OUT) :: diagnostics
 REAL, INTENT(IN OUT) :: all_tracers(:, :, :, :)
 
 ! Non-transported prognostics.
-TYPE(ntp_type), INTENT(IN OUT) :: all_ntp(dim_ntp)
+TYPE(ntp_type), INTENT(IN OUT) :: all_ntp(:)
 
 ! Model time at previous timestep (required for chemistry)
 INTEGER, OPTIONAL, INTENT(IN) :: previous_time(7)
-
-! Non-dimensional coordinate vector for theta levels (0.0 at planet radius,
-! 1.0 at top of model), used to define level height without orography effect for
-! age-of-air reset height and for defining conditions for heterogeneous PSC
-! chemistry. Allocatable to preserve bounds (may or may not include Level 0).
-REAL, ALLOCATABLE, OPTIONAL, INTENT(IN) :: eta_theta_levels(:)
 
 ! Optional arguments for status reporting
 CHARACTER(LEN=maxlen_message), OPTIONAL, INTENT(OUT) :: error_message
@@ -332,8 +325,6 @@ INTEGER    :: nmax_diags_inc_nitr ! number of nitrate diagnostics
 INTEGER    :: n_nitrate_diags   ! number of nitrate diagnostics
 INTEGER    :: n_sup_dust_diags  ! Number of diagnostics for dust 3rd mode
 INTEGER    :: item1_nitrate     ! Actual first nitrate diagnostic
-INTEGER    :: n_mplastic_diags  ! number of microplastic diagnostics
-INTEGER    :: nmax_diags_inc_nt_du ! counter for of nitrate/dust diagnostics
 
 REAL       :: r_minute                  ! real equiv of i_minute
 REAL       :: secondssincemidnight      ! day time
@@ -366,6 +357,20 @@ INTEGER :: ik,lb        ! local loop iterators
 INTEGER, ALLOCATABLE :: tile_index(:,:)    ! Indices of active tiles
 INTEGER, ALLOCATABLE :: tile_pts(:)        ! No of tiles of each type
 
+! Fields for humidity calculations when using UM routines
+REAL, ALLOCATABLE :: qsatmr_ice_wat(:,:,:) ! qsat mixing ratio w.r.t. ice/water
+REAL, ALLOCATABLE :: qsatmr_wat(:,:,:)     ! qsat mixing ratio w.r.t. water
+REAL, ALLOCATABLE :: q1d(:)
+REAL, ALLOCATABLE :: qsatmr_ice_wat1d(:)
+REAL, ALLOCATABLE :: qsatmr_wat1d(:)
+REAL, ALLOCATABLE :: qcf1d(:)
+REAL, ALLOCATABLE :: cloud_liq_frac1d(:)
+REAL, ALLOCATABLE :: cloud_frac1d(:)
+REAL, ALLOCATABLE :: rhcrit1d(:)
+REAL, ALLOCATABLE :: q_clr1d(:)
+REAL, ALLOCATABLE :: rel_humid_frac_clr1d(:)
+
+REAL, ALLOCATABLE :: rel_humid_frac_clr(:,:,:)
 REAL, ALLOCATABLE :: ls_ppn3d(:,:,:)
 REAL, ALLOCATABLE :: conv_ppn3d(:,:,:)
 REAL, ALLOCATABLE :: delso2_wet_h2o2(:,:,:)
@@ -381,12 +386,16 @@ REAL, ALLOCATABLE :: trmol_post_atmstep(:,:,:,:)
 REAL, ALLOCATABLE :: mode_diags(:,:,:,:)
 REAL, ALLOCATABLE :: strat_fluxdiags(:,:,:,:)
 REAL, ALLOCATABLE :: totnodens(:,:,:)  ! density in molecs/m^3
+REAL, ALLOCATABLE :: rel_humid_frac(:,:,:)
 REAL, ALLOCATABLE :: water_vapour_mr_sat(:,:,:)
                               ! Water vapour saturation mixing ratio (kg/kg)
 REAL, ALLOCATABLE :: water_vapour_mr(:,:,:)
                               ! Water vapour mixing ratio (kg/kg)
 REAL, ALLOCATABLE :: water_vapour_mr_clr(:,:,:)
                               ! Clear sky water vapour mixing ratio (kg/kg)
+
+! sat vap pressure with respect to liquid water irrespective of temperature
+REAL, ALLOCATABLE :: qsvp(:,:,:)
 
 REAL, SAVE, ALLOCATABLE :: z_half(:,:,:)
 REAL, SAVE, ALLOCATABLE :: z_half_alllevs(:,:,:)
@@ -526,10 +535,7 @@ INTEGER :: nlev_with_ddep(ukca_config%row_length,                              &
 
 REAL, SAVE :: lambda_aitken, lambda_accum ! parameters for computation
                                           ! of surface area density
-
-LOGICAL :: l_do_bound_check
 LOGICAL :: do_chemistry
-LOGICAL :: do_aerosol
 LOGICAL, SAVE :: l_firstchem = .TRUE.     ! Logical for any operations
                    ! specific to first chemical timestep, which is usually
                    ! different to the first ukca_main call. This should
@@ -558,6 +564,12 @@ LOGICAL :: l_using_rh      ! True if using relative humidity
 LOGICAL :: l_using_rh_clr  ! True if using clear sky relative humidity
 LOGICAL :: l_using_svp     ! True if using saturation vapour pressure of water
 
+! Flags to track what humidity-related fields need to be calculated
+LOGICAL :: l_calc_rh       ! True to calculate relative humidity
+LOGICAL :: l_calc_rh_clr   ! True to calculate clear sky relative humidity
+LOGICAL :: l_calc_svp      ! True to calculate saturation vapour pressure of
+                           ! water
+
 ! Mask to limit formation of Nat below specified height
 LOGICAL, SAVE, ALLOCATABLE  :: have_nat3d(:,:,:)
 LOGICAL                     :: level_above_ht
@@ -580,9 +592,6 @@ REAL(KIND=jprb)               :: zhook_handle
 !Automatic segment size tuning
 TYPE(autotune_type), ALLOCATABLE, SAVE :: autotune_state
 #endif
-
-! Full-domain chunk size in each dimension
-INTEGER :: full_chunk_x, full_chunk_y, full_chunk_z
 
 CHARACTER(LEN=*), PARAMETER :: RoutineName='UKCA_MAIN1'
 
@@ -607,29 +616,7 @@ model_levels = ukca_config%model_levels
 theta_field_size = row_length * rows
 tot_n_pnts = theta_field_size * model_levels
 IF (ukca_config%l_ukca_asad_full) THEN
-  ! Determine chunk size for full-domain 3D chunking
-  full_chunk_x = ukca_config%ukca_chem_full_chunk_size(1)
-  full_chunk_y = ukca_config%ukca_chem_full_chunk_size(2)
-  full_chunk_z = ukca_config%ukca_chem_full_chunk_size(3)
-  IF (full_chunk_x <= 0 .OR. full_chunk_x > row_length) THEN
-    WRITE(umMessage,'(A,I0)')                                                  &
-      'Setting chemistry chunk row length to ', row_length
-    CALL umPrint(umMessage,src=RoutineName)
-    full_chunk_x = row_length
-  END IF
-  IF (full_chunk_y <= 0 .OR. full_chunk_y > rows) THEN
-    WRITE(umMessage,'(A,I0)')                                                  &
-      'Setting chemistry rows-per-chunk to ', rows
-    CALL umPrint(umMessage,src=RoutineName)
-    full_chunk_y = rows
-  END IF
-  IF (full_chunk_z <= 0 .OR. full_chunk_z > model_levels) THEN
-    WRITE(umMessage,'(A,I0)')                                                  &
-      'Setting chemistry levels-per-chunk to ', model_levels
-    CALL umPrint(umMessage,src=RoutineName)
-    full_chunk_z = model_levels
-  END IF
-  n_pnts = full_chunk_x * full_chunk_y * full_chunk_z
+  n_pnts = tot_n_pnts
 ELSE IF (ukca_config%l_ukca_asad_columns) THEN
   n_pnts = ukca_config%ukca_chem_seg_size
 ELSE
@@ -660,119 +647,32 @@ END IF
 
 CALL set_time(current_time)
 
-IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
+IF (ukca_config%l_ukca_chem) THEN
   IF (PRESENT(previous_time)) THEN
     CALL set_previous_time(previous_time)
   ELSE
     error_code_ptr = errcode_value_missing
     IF (PRESENT(error_message))                                                &
       error_message = 'Missing previous time argument required for chemistry'
-  END IF
-END IF
-
-! Check level height arrays have the expected bounds
-
-IF ((error_code_ptr == 0) .AND.                                                &
-    ((LBOUND(r_theta_levels, DIM=3) /= 0) .OR.                                 &
-     (UBOUND(r_theta_levels, DIM=3) /= ukca_config%model_levels))) THEN
-  error_code_ptr = errcode_value_invalid
-  IF (PRESENT(error_message))                                                  &
-    error_message =                                                            &
-      'r_theta_levels does not have the expected bounds 0:model_levels'
-END IF
-
-IF ((error_code_ptr == 0) .AND.                                                &
-    ((LBOUND(r_rho_levels, DIM=3) /= 1) .OR.                                   &
-     (UBOUND(r_rho_levels, DIM=3) /= ukca_config%model_levels))) THEN
-  error_code_ptr = errcode_value_invalid
-  IF (PRESENT(error_message))                                                  &
-    error_message =                                                            &
-      'r_rho_levels does not have the expected bounds 1:model_levels'
-END IF
-
-IF ((error_code_ptr == 0) .AND.                                                &
-    ((LBOUND(r_theta_levels, DIM=1) /= 1) .OR.                                 &
-     (UBOUND(r_theta_levels, DIM=1) /= ukca_config%row_length) .OR.            &
-     (LBOUND(r_theta_levels, DIM=2) /= 1) .OR.                                 &
-     (UBOUND(r_theta_levels, DIM=2) /= ukca_config%rows))) THEN
-  error_code_ptr = errcode_value_invalid
-  IF (PRESENT(error_message))                                                  &
-    error_message =                                                            &
-      'r_theta_levels bounds inconsistent with the horizontal extent of ' //   &
-      'the model domain'
-END IF
-
-IF ((error_code_ptr == 0) .AND.                                                &
-    ((LBOUND(r_rho_levels, DIM=1) /= 1) .OR.                                   &
-     (UBOUND(r_rho_levels, DIM=1) /= ukca_config%row_length) .OR.              &
-     (LBOUND(r_rho_levels, DIM=2) /= 1) .OR.                                   &
-     (UBOUND(r_rho_levels, DIM=2) /= ukca_config%rows))) THEN
-  error_code_ptr = errcode_value_invalid
-  IF (PRESENT(error_message))                                                  &
-    error_message =                                                            &
-      'r_rho_levels bounds inconsistent with the horizontal extent of ' //     &
-      'the model domain'
-END IF
-
-! Check that non-dimensional vertical coordinate vector is present if required
-! for heterogeneous PSC chemistry or age-of-air reset by height; check it
-! covers the range 1:model_levels if present (and required)
-
-l_do_bound_check = .FALSE.
-
-IF ((error_code_ptr == 0) .AND.                                                &
-    (ukca_config%l_ukca_het_psc .AND.                                          &
-    (ukca_config%l_ukca_sa_clim .OR. ukca_config%l_ukca_limit_nat))) THEN
-  IF (.NOT. PRESENT(eta_theta_levels)) THEN
-    error_code_ptr = errcode_value_missing
-    IF (PRESENT(error_message))                                                &
-      error_message =                                                          &
-        'Missing eta_theta_levels, needed for heterogeneous PSC chemistry'
-  ELSE
-    l_do_bound_check = .TRUE.
-  END IF
-END IF
-
-IF ((error_code_ptr == 0) .AND.                                                &
-    (ukca_config%i_ageair_reset_method == i_age_reset_by_height)) THEN
-  IF (.NOT. PRESENT(eta_theta_levels)) THEN
-    error_code_ptr = errcode_value_missing
-    IF (PRESENT(error_message))                                                &
-      error_message =                                                          &
-        'Missing eta_theta_levels, needed for age-of-air reset by height'
-  ELSE
-    l_do_bound_check = .TRUE.
-  END IF
-END IF
-
-IF ((error_code_ptr == 0) .AND. l_do_bound_check) THEN
-  IF ((LBOUND(eta_theta_levels, DIM=1) > 1) .OR.                               &
-      (UBOUND(eta_theta_levels, DIM=1) < ukca_config%model_levels)) THEN
-    error_code_ptr = errcode_value_invalid
-    IF (PRESENT(error_message))                                                &
-      error_message =                                                          &
-        'Coordinate vector eta_theta_levels does not span range 1:model_levels'
+    IF (PRESENT(error_routine)) error_routine = RoutineName
+    IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)
+    RETURN
   END IF
 END IF
 
 ! Check whether all required environmental driver fields are present
 ! (None are required if the run does not use chemistry)
-IF ((error_code_ptr == 0) .AND.                                                &
-    (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode)) THEN
+IF (ukca_config%l_ukca_chem) THEN
   CALL check_environment(n_fld_present, n_fld_missing)
   IF (n_fld_missing > 0) THEN
     error_code_ptr = errcode_env_field_missing
     IF (PRESENT(error_message))                                                &
       WRITE(error_message,'(A,I4,A,I4,A)') 'Missing ', n_fld_missing, ' of ',  &
       n_fld_present + n_fld_missing, ' environmental driver fields'
+    IF (PRESENT(error_routine)) error_routine = RoutineName
+    IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)
+    RETURN
   END IF
-END IF
-
-! Return if any of the sequence of checks above failed
-IF (error_code_ptr /= 0) THEN
-  IF (PRESENT(error_routine)) error_routine = RoutineName
-  IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)
-  RETURN
 END IF
 
 ! Ensure unsupported diagnostic output is suppressed if not using the
@@ -814,7 +714,7 @@ z_top_of_model = r_theta_levels(1,1,model_levels) - planet_radius
 ! conserved. However, a tolerance check must then be passed to ensure
 ! that the UM value supplied is consistent with the value calculated above
 ! which UKCA takes to be the definitive value.
-tol = 1e-10 * (r_theta_levels(1,1,model_levels) - r_theta_levels(1,1,0))
+tol = 1e-10 * (r_theta_levels(1,1,model_levels) - r_theta_levels(1,1,1))
 IF (ukca_config%l_environ_z_top) THEN
   z_top_of_model_ext = a_realhd(rh_z_top_theta)
   IF (ABS(z_top_of_model_ext - z_top_of_model) > tol) THEN
@@ -968,14 +868,11 @@ IF (L_asad_use_chem_diags) THEN
   CALL asad_allocate_chemdiag(row_length,rows)
 END IF
 
-! decide whether to do chemistry and/or aerosol
+! decide whether to do chemistry
 IF ( ukca_config%l_ukca_chem ) THEN
   do_chemistry = (MOD(timestep_number, interval) == 0)
-  do_aerosol = (do_chemistry .AND. ukca_config%l_ukca_mode)
 ELSE
   do_chemistry = .FALSE.
-  do_aerosol = ((MOD(timestep_number, interval) == 0) .AND.                    &
-                 ukca_config%l_ukca_mode)
 END IF
 
 ! Reallocate the spatial variables in ASAD if persistence is off
@@ -993,7 +890,7 @@ IF (ukca_config%l_ukca_mode .AND. l_first_call) CALL ukca_aero_tracer_init()
 ! ----------------------------------------------------------------------
 
 ! Derived variables for chemistry
-IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
+IF (ukca_config%l_ukca_chem) THEN
   ALLOCATE(t_theta_levels(row_length,rows,model_levels))
   ALLOCATE(Thick_bl_levels(row_length,rows,ukca_config%bl_levels))
   ALLOCATE(p_layer_boundaries(row_length,rows,0:model_levels))
@@ -1196,7 +1093,7 @@ IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
 
   ! Required in calls to chemistry control routines (UKCA_CHEMISTRY_CTL etc.)
   ! but may be unallocated
-  IF (do_chemistry .OR. do_aerosol) THEN
+  IF (do_chemistry) THEN
     IF (.NOT. ALLOCATED(land_index)) ALLOCATE(land_index(0))
     IF (.NOT. ALLOCATED(latitude)) THEN
       ALLOCATE(latitude(row_length,rows))
@@ -1278,14 +1175,13 @@ IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
   END IF
   ! Air mass passed as argument for emissions, chemistry and aerosols
   IF ( ((.NOT. ukca_config%l_ukca_emissions_off) .OR. do_chemistry .OR.        &
-       do_aerosol .OR. l_asad_use_mass_diagnostic) .AND.                       &
-       .NOT. ALLOCATED(grid_airmass) ) THEN
+       l_asad_use_mass_diagnostic) .AND. .NOT. ALLOCATED(grid_airmass) ) THEN
     ALLOCATE(grid_airmass(row_length,rows,model_levels))
     grid_airmass(:,:,:) = 0.0
   END IF
 
   ! Required in call to UKCA_AERO_CTL, but may be unallocated
-  IF (do_aerosol) THEN
+  IF (do_chemistry .AND. ukca_config%l_ukca_mode) THEN
     IF (.NOT. ALLOCATED(zbl)) THEN
       ALLOCATE(zbl(row_length,rows))
       zbl(:,:) = 0.0
@@ -1384,13 +1280,13 @@ IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
     ! Calculate last model level for integration of offline oxidants (BE)
     k_be_top = model_levels        ! default
     IF (ukca_config%l_ukca_offline_be) THEN
-      find_last_level : DO k = 2,model_levels
+      k_loop: DO k = 2,model_levels
         IF ((MINVAL(r_theta_levels(:,:,k)) - planet_radius) >                  &
              ukca_config%max_z_for_offline_chem) THEN
           k_be_top = k
-          EXIT find_last_level
+          EXIT k_loop
         END IF
-      END DO find_last_level
+      END DO k_loop
       IF (PrintStatus >=  PrStatus_Oper) THEN
         WRITE(umMessage,'(A50,I5)') 'Top level for offline oxidants'//         &
                                     ' integration: ',k_be_top
@@ -1556,51 +1452,208 @@ IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
   ! Calculate relative humidity (expressed as a fraction) if not provided.
   ! For GLOMAP-mode, also calculate clear sky relative humidity if not
   ! provided and saturation vapour pressure if needed for Activate.
-  ! Note that these fields are all provided as environmental drivers if
-  ! the UKCA configuration setting 'l_environ_rel_humid' is true.
   !-----------------------------------------------------------------------
 
-  IF (.NOT. ukca_config%l_environ_rel_humid) THEN
+  ! Set flags to indicate which fields are required depending on the
+  ! science configuration and whether this is a chemistry time step.
+  l_using_rh = do_chemistry
+  ! If ukca_volcanic_so2 with plumeria call is TRUE, rel_humid_frac is required
+  ! on UKCA timesteps
+  IF (ukca_config%l_ukca_so2ems_expvolc .AND.                                  &
+      ukca_config%l_ukca_so2ems_plumeria) THEN
+    l_using_rh = ukca_config%l_ukca_mode
+  END IF
+  l_using_rh_clr = ukca_config%l_ukca_mode .AND. (do_chemistry .OR.            &
+                   glomap_config%l_ukca_fine_no3_prod .OR.                     &
+                   glomap_config%l_ukca_coarse_no3_prod)
+  l_using_svp =                                                                &
+    ukca_config%l_ukca_mode .AND.                                              &
+    (glomap_config%i_ukca_activation_scheme == i_ukca_activation_arg) .AND.    &
+    do_chemistry
 
-    ! Set flags to indicate which fields are required depending on the
-    ! science configuration and whether this is a chemistry time step.
+  ! Allocate fields as necessary if not already available.
 
-    IF (do_chemistry .OR. (do_aerosol .AND. glomap_config%l_mode_bhn_on)) THEN
-      l_using_rh = .TRUE.
-    ELSE
-      l_using_rh = ukca_config%l_ukca_so2ems_plumeria
-    END IF
+  ! rel_humid_frac must always be allocated on chemistry time steps for the
+  ! chemistry and aerosol calls, and for ukca_volcanic_so2 subroutine
+  ! with plumeria call
+  IF (.NOT. ALLOCATED(rel_humid_frac)) THEN
+    ALLOCATE(rel_humid_frac(row_length, rows, model_levels))
+    rel_humid_frac = 0.0
+  END IF
+  ! rel_humid_frac_clr must always be allocated for the ukca_emiss_ctl call
+  IF (.NOT. ALLOCATED(rel_humid_frac_clr)) THEN
+    ALLOCATE(rel_humid_frac_clr(row_length, rows, model_levels))
+    rel_humid_frac_clr = 0.0
+  END IF
+  ! qsvp need only be allocated when used
+  IF (.NOT. ALLOCATED(qsvp) .AND. l_using_svp) THEN
+    ALLOCATE(qsvp(row_length, rows, model_levels))
+    qsvp = 0.0
+  END IF
 
-    IF (do_aerosol) THEN
-      l_using_rh_clr = .TRUE.
-    ELSE
-      l_using_rh_clr = (glomap_config%l_ukca_fine_no3_prod .OR.                &
-                        glomap_config%l_ukca_coarse_no3_prod) .AND.            &
-                       .NOT. glomap_config%l_no3_prod_in_aero_step
-    END IF
+  IF (l_um_atmos_ukca_humidity) THEN
 
-    l_using_svp = do_aerosol .AND.                                             &
-      (glomap_config%i_ukca_activation_scheme == i_ukca_activation_arg)
+    ! Using external UM humidity routines for RH, clear sky RH and SVP.
 
-    ! Allocate space for the required fields
-    IF (l_using_rh) THEN
-      ALLOCATE(rel_humid_frac(row_length, rows, model_levels))
-      rel_humid_frac = rmdi
-    END IF
+    ! Use external UM atmos_ukca_humidity routine to calculate relative
+    ! humidity, saturation mixing ratios (for clear sky relative humidity
+    ! calculation) and saturation vapour pressure as required.
+    ! Possible combinations required are:
+    ! RH only, RH & sat MR, RH & sat MR & SVP (on chemistry time steps) or
+    ! sat MR only (on non-chemistry time steps)
+
     IF (l_using_rh_clr) THEN
-      ALLOCATE(rel_humid_frac_clr(row_length, rows, model_levels))
-      rel_humid_frac_clr = rmdi
+      ALLOCATE(qsatmr_wat(row_length,rows,model_levels))
+      ALLOCATE(qsatmr_ice_wat(row_length,rows,model_levels))
     END IF
-    IF (l_using_svp) THEN
-      ALLOCATE(qsvp(row_length, rows, model_levels))
-      qsvp = rmdi
+
+    IF (l_using_rh) THEN
+
+      IF (l_using_rh_clr) THEN
+        IF (l_using_svp) THEN
+          ! RH & sat MR (for clear-sky RH) & SVP
+          CALL atmos_ukca_humidity(row_length, rows, model_levels,             &
+                                   t_theta_levels, p_theta_levels,             &
+                                   q=q, rh=rel_humid_frac,                     &
+                                   qsatmr_wat=qsatmr_wat,                      &
+                                   qsatmr_ice_wat=qsatmr_ice_wat,              &
+                                   svp=qsvp)
+        ELSE
+          ! RH & sat MR (for clear-sky RH)
+          CALL atmos_ukca_humidity(row_length, rows, model_levels,             &
+                                   t_theta_levels, p_theta_levels,             &
+                                   q=q, rh=rel_humid_frac,                     &
+                                   qsatmr_wat=qsatmr_wat,                      &
+                                   qsatmr_ice_wat=qsatmr_ice_wat)
+
+        END IF
+      ELSE
+        ! RH only
+        CALL atmos_ukca_humidity(row_length, rows, model_levels,               &
+                                 t_theta_levels, p_theta_levels,               &
+                                 q=q, rh=rel_humid_frac)
+      END IF
+
+      ! Cap relative humidity values: 0.0 <= RH < 1.0
+      !!!! Note that values of 1.0 or greater will be capped to 0.999 but
+      !!!! values between 0.999 and 1.0 will not be modified. This lack of
+      !!!! consistency is undesirable. It is noted but left unchanged at
+      !!!! present to preserve bit-comparability of results.
+      DO k = 1, model_levels
+        DO j = 1, rows
+          DO i = 1, row_length
+            IF (rel_humid_frac(i,j,k) < 0.0) THEN
+              rel_humid_frac(i,j,k) = 0.0
+            ELSE IF (rel_humid_frac(i,j,k) >= 1.0) THEN
+              rel_humid_frac(i,j,k) = 0.999
+            END IF
+          END DO
+        END DO
+      END DO
+
+    ELSE IF (l_using_rh_clr) THEN
+
+      ! sat MR (for clear-sky RH) only
+      CALL atmos_ukca_humidity(row_length, rows, model_levels,                 &
+                               t_theta_levels, p_theta_levels,                 &
+                               qsatmr_wat=qsatmr_wat,                          &
+                               qsatmr_ice_wat=qsatmr_ice_wat)
+
     END IF
+
+    ! Calculate clear sky RH using external UM lsp_qclear routine
+
+    IF (l_using_rh_clr) THEN
+
+      ALLOCATE(q1d(row_length*rows))
+      ALLOCATE(qsatmr_ice_wat1d(row_length*rows))
+      ALLOCATE(qsatmr_wat1d(row_length*rows))
+      ALLOCATE(qcf1d(row_length*rows))
+      ALLOCATE(cloud_liq_frac1d(row_length*rows))
+      ALLOCATE(cloud_frac1d(row_length*rows))
+      ALLOCATE(rhcrit1d(row_length*rows))
+      ALLOCATE(q_clr1d(row_length*rows))
+      ALLOCATE(rel_humid_frac_clr1d(row_length*rows))
+
+      DO k = 1, model_levels
+
+        q1d              = RESHAPE(q(:,:,k), [row_length * rows])
+        qsatmr_ice_wat1d = RESHAPE(qsatmr_ice_wat(:,:,k), [row_length * rows])
+        qsatmr_wat1d     = RESHAPE(qsatmr_wat(:,:,k), [row_length * rows])
+        qcf1d            = RESHAPE(qcf(:,:,k), [row_length * rows])
+        cloud_liq_frac1d = RESHAPE(cloud_liq_frac(:,:,k), [row_length * rows])
+        cloud_frac1d     = RESHAPE(cloud_frac(:,:,k), [row_length * rows])
+
+        rhcrit1d(:)      = rhcrit(k)
+
+        !!!! NOTE - CORRECTION NEEDED: q_clr1d should be a mixing ratio for
+        !!!! calculating RH which means that the qsp_clear input variables q1d,
+        !!!! and qcf1d should be mixing ratios but they are are currently
+        !!!! specific to moist air mass. This should be corrected
+        !!!! at the same time as related issues noted in subroutine
+        !!!! atmos_ukca_humidity. That routine currently returns a
+        !!!! saturation specific humidity for qsatmr_ice_wat1d which should
+        !!!! likewise be a mixing ratio.
+        CALL lsp_qclear(q1d, qsatmr_ice_wat1d, qsatmr_wat1d,                   &
+             qcf1d, cloud_liq_frac1d, cloud_frac1d,                            &
+             rhcrit1d, q_clr1d, SIZE(q1d))
+
+        rel_humid_frac_clr1d(:) = q_clr1d(:) / qsatmr_wat1d(:)
+
+        rel_humid_frac_clr(:,:,k) = RESHAPE(rel_humid_frac_clr1d,              &
+                                            [row_length, rows])
+
+        ! Cap relative humidity values: 0.0 <= RH < 1.0
+        !!!! Note that values of 1.0 or greater will be capped to 0.999 but
+        !!!! values between 0.999 and 1.0 will not be modified. This lack of
+        !!!! consistency is undesirable. It is noted but left unchanged at
+        !!!! present to preserve bit-comparability of results.
+        DO j = 1, rows
+          DO i = 1, row_length
+            IF (rel_humid_frac_clr(i,j,k) < 0.0) THEN
+              rel_humid_frac_clr(i,j,k) = 0.0
+            ELSE IF (rel_humid_frac_clr(i,j,k) >= 1.0) THEN
+              rel_humid_frac_clr(i,j,k) = 0.999
+            END IF
+          END DO
+        END DO
+
+      END DO
+
+      IF (ALLOCATED(rel_humid_frac_clr1d)) DEALLOCATE(rel_humid_frac_clr1d)
+      IF (ALLOCATED(q_clr1d)) DEALLOCATE(q_clr1d)
+      IF (ALLOCATED(rhcrit1d)) DEALLOCATE(rhcrit1d)
+      IF (ALLOCATED(cloud_frac1d)) DEALLOCATE(cloud_frac1d)
+      IF (ALLOCATED(cloud_liq_frac1d)) DEALLOCATE(cloud_liq_frac1d)
+      IF (ALLOCATED(qcf1d)) DEALLOCATE(qcf1d)
+      IF (ALLOCATED(qsatmr_wat1d)) DEALLOCATE(qsatmr_wat1d)
+      IF (ALLOCATED(qsatmr_ice_wat1d)) DEALLOCATE(qsatmr_ice_wat1d)
+      IF (ALLOCATED(q1d)) DEALLOCATE(q1d)
+      IF (ALLOCATED(qsatmr_ice_wat)) DEALLOCATE(qsatmr_ice_wat)
+      IF (ALLOCATED(qsatmr_wat)) DEALLOCATE(qsatmr_wat)
+
+    END IF ! l_using_rh_clr
+
+  ELSE
+
+    ! Using UKCA humidity calculations for RH, clear sky RH and SVP.
+
+    ! Set flags to indicate which fields need calculating. Currently, all of
+    ! the used fields are calculated here pending the addition of functionality
+    ! to supply any/all of the fields as environmental drivers, so the
+    ! 'calc' flags just duplicate the 'using' flags. Subsequently,
+    ! the used fields will only need to be calculated if not already supplied
+    ! and the flags should be modified accordingly.
+
+    l_calc_rh = l_using_rh
+    l_calc_rh_clr = l_using_rh_clr
+    l_calc_svp = l_using_svp
 
     ! Calculate saturation mixing ratio and/or saturation vapour pressure
     ! (with respect to liquid) as required
-    IF (l_using_rh .OR. l_using_rh_clr) THEN
+    IF (l_calc_rh .OR. l_calc_rh_clr) THEN
       ALLOCATE(water_vapour_mr_sat(row_length, rows, model_levels))
-      IF (l_using_svp) THEN
+      IF (l_calc_svp) THEN
         ! sat MR & SVP
         CALL ukca_vmrsat_liq(row_length, rows, model_levels, t_theta_levels,   &
                              pres=p_theta_levels, vmr_sat=water_vapour_mr_sat, &
@@ -1610,7 +1663,7 @@ IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
         CALL ukca_vmrsat_liq(row_length, rows, model_levels, t_theta_levels,   &
                              pres=p_theta_levels, vmr_sat=water_vapour_mr_sat)
       END IF
-    ELSE IF (l_using_svp) THEN
+    ELSE IF (l_calc_svp) THEN
       ! SVP only
       CALL ukca_vmrsat_liq(row_length, rows, model_levels, t_theta_levels,     &
                            svp=qsvp)
@@ -1619,21 +1672,21 @@ IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
     ! Calculate water vapour mixing ratio for RH calculations.
     ! Determine mixing ratio from specific humidity taking into account
     ! mass fraction of cloud liquid and frozen water for the air parcel.
-    IF (l_using_rh .OR. l_using_rh_clr) THEN
+    IF (l_calc_rh .OR. l_calc_rh_clr) THEN
       ALLOCATE(water_vapour_mr(row_length, rows, model_levels))
       water_vapour_mr(:,:,:) = q(:,:,:) /                                      &
                                (1.0 - q(:,:,:) - qcl(:,:,:) - qcf(:,:,:))
     END IF
 
     ! Calculate RH if required
-    IF (l_using_rh) THEN
+    IF (l_calc_rh) THEN
       rel_humid_frac(:,:,:) = MAX(MIN(                                         &
         water_vapour_mr(:,:,:) / water_vapour_mr_sat(:,:,:),                   &
         rh_max), rh_min)
     END IF
 
     ! Calculate clear sky RH if required
-    IF (l_using_rh_clr) THEN
+    IF (l_calc_rh_clr) THEN
       ALLOCATE(water_vapour_mr_clr(row_length, rows, model_levels))
       water_vapour_mr_clr = ukca_vmr_clear_sky(row_length, rows, model_levels, &
                             water_vapour_mr, water_vapour_mr_sat,              &
@@ -1647,7 +1700,7 @@ IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
     IF (ALLOCATED(water_vapour_mr)) DEALLOCATE(water_vapour_mr)
     IF (ALLOCATED(water_vapour_mr_sat)) DEALLOCATE(water_vapour_mr_sat)
 
-  END IF  ! .NOT. ukca_config%l_environ_rel_humid
+  END IF  ! l_um_atmos_ukca_humidity
 
   !-----------------------------------------------------------------------
 
@@ -1707,7 +1760,7 @@ IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
     END IF
   END IF  ! End of IF (l_first_call)
 
-END IF    ! End of IF l_ukca_chem .OR. l_ukca_mode
+END IF    ! End of IF (l_ukca_chem)
 
 ! Set up tile info
 IF (ukca_config%l_ukca_chem) THEN
@@ -1734,8 +1787,7 @@ END IF
 
 IF ( ukca_config%l_ukca_ageair ) THEN
   CALL ukca_age_air(row_length, rows, model_levels, ukca_config%timestep,      &
-                    z_top_of_model, all_tracers_names, all_tracers,            &
-                    eta_theta_levels=eta_theta_levels)
+                    z_top_of_model, all_tracers_names, all_tracers)
 END IF    ! ukca_config%l_ukca_ageair
 
 ! ----------------------------------------------------------------------
@@ -2003,9 +2055,6 @@ IF (ukca_config%l_ukca_chem) THEN
                        sin_declination, cos_zenith_angle, int_zenith_angle)
   END IF
 
-END IF ! IF (ukca_config%l_ukca_chem)
-
-IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
   ! Emissions system (based on NetCDF emission input in the case of
   ! non-interactive emissions)
 
@@ -2024,10 +2073,6 @@ IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
       ALLOCATE(cos_zenith_angle(row_length, rows))
     IF (.NOT. ALLOCATED(int_zenith_angle))                                     &
       ALLOCATE(int_zenith_angle(row_length, rows))
-    IF (.NOT. ALLOCATED(rel_humid_frac))                                       &
-      ALLOCATE(rel_humid_frac(row_length, rows, model_levels))
-    IF (.NOT. ALLOCATED(rel_humid_frac_clr))                                   &
-      ALLOCATE(rel_humid_frac_clr(row_length, rows, model_levels))
 
     ! Read emission fields and calculate online emissions, fill in
     ! the emissions structure, inject emissions, do tracer mixing and
@@ -2063,12 +2108,9 @@ IF (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) THEN
       RETURN
     END IF
 
-    IF (ALLOCATED(cos_zenith_angle)) DEALLOCATE(cos_zenith_angle)
-
   END IF ! l_ukca_emissions_off
-END IF ! l_ukca_chem or l_ukca_mode
 
-IF (ukca_config%l_ukca_chem) THEN
+  IF (ALLOCATED(cos_zenith_angle)) DEALLOCATE(cos_zenith_angle)
 
   IF (L_asad_use_chem_diags .AND. L_asad_use_mass_diagnostic)                  &
        CALL asad_mass_diagnostic(                                              &
@@ -2205,9 +2247,7 @@ IF (ukca_config%l_ukca_chem) THEN
       WRITE(umMessage,'(A)') 'Finished Interactive Cloud pH routine'
       CALL umPrint(umMessage,src=RoutineName)
     END IF
-
-    IF (.NOT. ALLOCATED(rel_humid_frac))                                       &
-      ALLOCATE(rel_humid_frac(row_length, rows, model_levels))
+    ! now pass H_plus array to routines that use it in chem ctl
 
     ! Prepare to run ASAD
     CALL ukca_chemistry_setup(                                                 &
@@ -2365,7 +2405,6 @@ IF (ukca_config%l_ukca_chem) THEN
       CALL ukca_chemistry_ctl_full(                                            &
            row_length, rows, model_levels,                                     &
            theta_field_size, tot_n_pnts,                                       &
-           full_chunk_x, full_chunk_y, full_chunk_z,                           &
            n_chem_tracers+n_aero_tracers,                                      &
            istore_h2so4,                                                       &
            p_theta_levels,                                                     &
@@ -2394,8 +2433,8 @@ IF (ukca_config%l_ukca_chem) THEN
            atm_mebr_mol,                                                       &
            atm_h2_mol,                                                         &
            H_plus_3d_arr,                                                      &
-           zdryrt, zwetrt, nlev_with_ddep, L_stratosphere,                     &
-           co2_interactive, l_firstchem                                        &
+           zdryrt, zwetrt, nlev_with_ddep, L_stratosphere, co2_interactive,    &
+           l_firstchem                                                         &
            )
 
     ELSE IF (ukca_config%l_ukca_asad_columns) THEN
@@ -2432,7 +2471,7 @@ IF (ukca_config%l_ukca_chem) THEN
            atm_mebr_mol,                                                       &
            atm_h2_mol,                                                         &
            H_plus_3d_arr,                                                      &
-           zdryrt, zwetrt, nlev_with_ddep, co2_interactive                     &
+           zdryrt, zwetrt, nlev_with_ddep                                      &
            )
 
     ELSE
@@ -2468,8 +2507,7 @@ IF (ukca_config%l_ukca_chem) THEN
            atm_mebr_mol,                                                       &
            atm_h2_mol,                                                         &
            H_plus_3d_arr,                                                      &
-           zdryrt, zwetrt, nlev_with_ddep,                                     &
-           co2_interactive, L_stratosphere,                                    &
+           zdryrt, zwetrt, nlev_with_ddep, co2_interactive, L_stratosphere,    &
            l_firstchem                                                         &
            )
     END IF
@@ -2574,7 +2612,7 @@ END IF    ! End of IF (l_ukca_chem) statement
 ! ----------------------------------------------------------------------
 ! 4.6 GLOMAP-mode aerosol scheme
 ! ----------------------------------------------------------------------
-IF (do_aerosol) THEN
+IF (ukca_config%l_ukca_mode .AND. do_chemistry) THEN
 
   ! Allocate space for copies of fields required for later diagnostic
   ! calculations
@@ -2646,19 +2684,6 @@ IF (do_aerosol) THEN
   END IF
 #endif
 
-  ! If no chemistry, i.e., dust only, then turn off wet and dry oxidation
-  IF (.NOT. ukca_config%l_ukca_chem) THEN
-    uph2so4inaer = 0
-    wetox_in_aer = 0
-  END IF
-
-  IF (.NOT. ALLOCATED(rel_humid_frac))                                         &
-    ALLOCATE(rel_humid_frac(row_length, rows, model_levels))
-  IF (.NOT. ALLOCATED(rel_humid_frac_clr))                                     &
-    ALLOCATE(rel_humid_frac_clr(row_length, rows, model_levels))
-  IF (.NOT. ALLOCATED(cloud_liq_frac))                                         &
-    ALLOCATE(cloud_liq_frac(row_length, rows, model_levels))
-
   !!!! In the call below, note that cloud_frac field may have lower bound of 0
   !!!! hence the subrange 1:model_levels is specified. This relates to a
   !!!! bug controlled by the temporary logical l_fix_ukca_cloud_frac and can be
@@ -2675,8 +2700,16 @@ IF (do_aerosol) THEN
        rel_humid_frac,                                                         &
        rel_humid_frac_clr,                                                     &
        p_layer_boundaries,                                                     &
-       all_tracers_names(1:n_chem_tracers+n_aero_tracers+n_mode_tracers),      &
-       all_tracers(:,:,:,1:n_chem_tracers+n_aero_tracers+n_mode_tracers),      &
+       all_tracers_names(1:n_chem_tracers+n_aero_tracers),                     &
+       all_tracers_names(                                                      &
+            n_chem_tracers+n_aero_tracers+1:                                   &
+            n_chem_tracers+n_aero_tracers+                                     &
+            n_mode_tracers),                                                   &
+       all_tracers(:,:,:,1:n_chem_tracers+n_aero_tracers),                     &
+       all_tracers(:,:,:,                                                      &
+            n_chem_tracers+n_aero_tracers+1:                                   &
+            n_chem_tracers+n_aero_tracers+                                     &
+            n_mode_tracers),                                                   &
        seaice_frac,                                                            &
        rough_length,                                                           &
        u_s,                                                                    &
@@ -2717,8 +2750,6 @@ IF (do_aerosol) THEN
 
   ! Call activation scheme if switched on
   IF ( glomap_config%i_ukca_activation_scheme == i_ukca_activation_arg ) THEN
-
-    IF (.NOT. ALLOCATED(qsvp)) ALLOCATE(qsvp(row_length, rows, model_levels))
 
     CALL ukca_activate(                                                        &
         row_length, rows,                                                      &
@@ -2782,7 +2813,7 @@ IF (L_asad_use_chem_diags .AND. L_asad_use_output_tracer)                      &
 ! argument list.
 ! ----------------------------------------------------------------------
 
-IF (ukca_config%l_enable_diag_um .AND. ukca_config%l_ukca_mode) THEN
+IF (ukca_config%l_enable_diag_um .AND. ukca_config%l_ukca_chem) THEN
 
   ! ----------------------------------------------------------------------
   ! 5.2.1 MODE diagnostics [UM legacy-style requests]
@@ -2792,7 +2823,6 @@ IF (ukca_config%l_enable_diag_um .AND. ukca_config%l_ukca_mode) THEN
   !       are the CMIP diagnostics which are not accounted for here.
   !       Now adding diagnostics for the super-coarse insoluble mode (dust)
   !       which was added after the other modes.
-  !       Additional diagnostics added for ccn_4 ccn_5 38,700-701
   ! ----------------------------------------------------------------------
 
   icnt=0
@@ -2842,15 +2872,13 @@ IF (ukca_config%l_enable_diag_um .AND. ukca_config%l_ukca_mode) THEN
   nmax_diags_inc_nitr = nmax_mode_diags + n_nitrate_diags
   n_sup_dust_diags = itemN_dust3mode_diags - item1_dust3mode_diags + 1
 
-  ! avoiding CMIP6 diagnostics
   DO l=1,n_sup_dust_diags
     IF (UkcaD1codes(imode_first+nmax_diags_inc_nitr+l-1)%item /= imdi) THEN
       icnt = icnt + 1
       item = UkcaD1codes(imode_first+nmax_diags_inc_nitr+l-1)%item
       section = stashcode_glomap_sec
       IF (sf(item,section) .AND. item >= item1_dust3mode_diags+1  .AND.        &
-          item <= itemN_dust3mode_diags .AND. item /= 696 .AND.                &
-          item /= 697) THEN
+          item < item1_dust3mode_diags+19) THEN
         CALL copydiag_3d (stashwork38(si(item,section,im_index):               &
              si_last(item,section,im_index)),                                  &
           mode_diags(:,:,:,icnt),                                              &
@@ -2861,28 +2889,9 @@ IF (ukca_config%l_enable_diag_um .AND. ukca_config%l_ukca_mode) THEN
     END IF
   END DO       ! 1,n_sup_dust_diags
 
-  n_mplastic_diags = itemN_microplastic_diags -  item1_microplastic_diags + 1
-  nmax_diags_inc_nt_du = nmax_mode_diags + n_nitrate_diags + n_sup_dust_diags
-
-  DO l=1,n_mplastic_diags
-    IF (UkcaD1codes(imode_first+nmax_diags_inc_nt_du+l-1)%item /= imdi) THEN
-      icnt = icnt + 1
-      item = UkcaD1codes(imode_first+nmax_diags_inc_nt_du+l-1)%item
-      section = stashcode_glomap_sec
-      IF (sf(item,section) .AND. item >= item1_microplastic_diags  .AND.       &
-          item <= item1_microplastic_diags+40) THEN
-        CALL copydiag_3d (stashwork38(si(item,section,im_index):               &
-             si_last(item,section,im_index)),                                  &
-          mode_diags(:,:,:,icnt),                                              &
-          row_length,rows,model_levels,                                        &
-          stlist(:,stindex(1,item,section,im_index)),len_stlist,               &
-          stash_levels,num_stash_levels+1)
-      END IF
-    END IF
-  END DO       ! 1,n_mplastic_diags
-
   ! Copy CMIP6 diagnostics and/or PM diagnostics into STASHwork array
-  IF (do_aerosol .AND. (l_ukca_cmip6_diags .OR. l_ukca_pm_diags)) THEN
+  IF (ukca_config%l_ukca_mode .AND. do_chemistry .AND.                         &
+      (l_ukca_cmip6_diags .OR. l_ukca_pm_diags)) THEN
     CALL ukca_mode_diags(row_length, rows, model_levels,                       &
                          theta_field_size*model_levels,                        &
                          n_mode_tracers,                                       &
@@ -2896,9 +2905,6 @@ IF (ukca_config%l_enable_diag_um .AND. ukca_config%l_ukca_mode) THEN
                          SIZE(stashwork38),                                    &
                          stashwork38)
   END IF
-END IF  ! ukca_config%l_enable_diag_um .AND. ukca_config%l_ukca_mode
-
-IF (ukca_config%l_enable_diag_um .AND. ukca_config%l_ukca_chem) THEN
 
   ! ----------------------------------------------------------------------
   ! 5.2.2 Stratospheric flux diagnostics [UM legacy-style requests]
@@ -3012,10 +3018,6 @@ IF (ukca_config%l_enable_diag_um .AND. ukca_config%l_ukca_chem) THEN
                  fluxdiag_all_tracers, totnodens, grid_volume,                 &
                  ukca_config%timestep, calculate_STE, l_store_value, ierr)
   END IF
-END IF
-
-IF (ukca_config%l_enable_diag_um .AND.                                         &
-    (ukca_config%l_ukca_chem .OR. ukca_config%l_ukca_mode) ) THEN
 
   ! ----------------------------------------------------------------------
   ! 5.2.7 Grid-cell volume [UM legacy style request]
@@ -3048,8 +3050,6 @@ IF (ukca_config%l_blankout_invalid_diags) THEN
 END IF
 
 ! Reset/deallocate environmental driver fields
-! This includes fields which are potentially supplied as drivers but may be
-! calculated internally depending on the UKCA configuration
 CALL clear_environment_fields()
 
 ! NB: have_nat3d is only allocated if chemistry is on and should be
@@ -3077,6 +3077,11 @@ IF (ukca_config%l_ukca_persist_off) THEN
 END IF
 
 ! Deallocate variables local to ukca_main
+
+IF (ALLOCATED(qsvp)) DEALLOCATE(qsvp)
+IF (ALLOCATED(rel_humid_frac_clr)) DEALLOCATE(rel_humid_frac_clr)
+IF (ALLOCATED(rel_humid_frac)) DEALLOCATE(rel_humid_frac)
+
 IF (ALLOCATED(totnodens)) DEALLOCATE(totnodens)
 IF (ALLOCATED(strat_fluxdiags)) DEALLOCATE(strat_fluxdiags)
 IF (ALLOCATED(mode_diags)) DEALLOCATE(mode_diags)

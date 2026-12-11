@@ -70,7 +70,7 @@ SUBROUTINE ukca_chemistry_ctl_tropraq(                                         &
                 )
 
 USE ukca_um_legacy_mod,   ONLY: rgas => r
-USE asad_mod,             ONLY: advt, jpctr, jpcspf, jpro2, jpdd, jpdw,        &
+USE asad_mod,             ONLY: advt, cdt, jpctr, jpcspf, jpro2, jpdd, jpdw,   &
                                 jpeq, jphk, jppj, jpspec, jpnr, jpspj, jpspt,  &
                                 jptk, ldepd, ldepw, nadvt, nnaf, nprkx, ntrkx, &
                                 speci, sph2o, spj, spt, spro2, ctype, y, nlnaro2
@@ -81,7 +81,8 @@ USE ukca_cspecies,        ONLY: c_species, n_ch4, n_hono2, n_o3,               &
                                 n_h2o, nn_so2, c_na_species,                   &
                                 n_h2so4
 USE ukca_constants,       ONLY: c_h2o, c_hono2
-USE ukca_config_constants_mod, ONLY: avogadro, boltzmann
+USE chemistry_constants_mod, ONLY: avogadro, boltzmann
+
 USE ukca_config_specification_mod, ONLY: ukca_config
 
 USE ukca_raq_diags_mod,   ONLY: ukca_raq_diags
@@ -94,7 +95,7 @@ USE parkind1,             ONLY: jprb, jpim
 USE ereport_mod,          ONLY: ereport
 USE umPrintMgr,           ONLY: umMessage, umPrint, PrintStatus, PrStatus_Oper
 
-USE ukca_missing_data_mod, ONLY: rmdi
+USE missing_data_mod,     ONLY: rmdi
 
 USE errormessagelength_mod, ONLY: errormessagelength
 
@@ -318,7 +319,7 @@ END DO
 !$OMP         SO2_dryox_OH, SO2_wetox_H2O2, SO2_wetox_O3,                      &
 !$OMP         stratflag, ystore,                                               &
 !$OMP         zfnatr, zftr)                                                    &
-!$OMP SHARED(advt, avogadro, biogenic, boltzmann, c_species, c_na_species,     &
+!$OMP SHARED(advt, biogenic, c_species, c_na_species,                          &
 !$OMP        cloud_frac, delh2so4_chem, delSO2_drydep, delSO2_wet_H2O2,        &
 !$OMP        delSO2_wet_O3, delSO2_wetdep, dry_dep_3d, dts, speci,             &
 !$OMP        jpctr, jpdd, jpdw, jphk, jppj, jpspec, jpro2,                     &
@@ -425,7 +426,7 @@ DO k=1,model_levels
   !         Calculate total number  density, o2, h2o, and tracer
   !         concentrations for Backward Euler solver
 
-  BE_tnd(:) = pres(kcs:kce) / (boltzmann * 1.0e6 * temp(kcs:kce))
+  BE_tnd(:) = pres(kcs:kce) / (Boltzmann * 1.0e6 * temp(kcs:kce))
   BE_o2(:)  = 0.2095 * BE_tnd(:)
   BE_h2o(:) = q(kcs:kce)*BE_tnd(:)
   BE_vol(:) = volume(kcs:kce)*1.0e6 !  m3->cm3
@@ -489,16 +490,6 @@ DO k=1,model_levels
 
     IF (.NOT. ALLOCATED(BE_hrc))                                               &
       ALLOCATE (BE_hrc (theta_field_size, jphk))
-     ! Heterogeneous rate constants (hrc) are stored in the 'BE_hrc' array.
-     ! When hrc are derived using CLASSIC aerosols (l_ukca_classic_hetchem=T),
-     ! BE_hrc represents the following:
-     !   - BE_hrc(:,1) rate for N2O5 on all aerosol surfaces except sea salts
-     !   - BE_hrc(:,2) rate for N2O5 on sea_salt aerosol surfaces
-     !
-     ! When hrc are derived using GLOMAP aerosols, BE_hrc represents the
-     ! following:
-     !   - BE_hrc(:,1) rate for N2O5 on all aerosol surfaces
-     !   - BE_hrc(:,2) rate for HO2  on all aerosol surfaces
 
     ! Fill in stratospheric flag indicator, which will be passed
     ! to UKCA_CHEMCO_RAQ in order to set tropospheric heterogeneous
@@ -512,29 +503,6 @@ DO k=1,model_levels
                          BE_ocff_fresh, BE_ocff_aged, BE_biogenic,             &
                          BE_sea_salt_film, BE_sea_salt_jet, stratflag,         &
                          BE_rc, BE_hrc, H_plus(kcs:kce))
-
-    IF (ukca_config%l_ukca_trophet) THEN
-      ! Tropospheric heterogeneous chemistry using GLOMAP aerosol surfaces.
-      ! When ukca_config%l_ukca_trophet is true, the heterogeneous chemical
-      ! rates are not derived inside 'ukca_chemco_raq', but are those
-      ! calculated in GLOMAP from previous time step as the aerosol
-      ! increment is calculated after the chemistry one.
-
-      ! N2O5
-      l = name2ntpindex('het_n2o5  ')
-      BE_hrc(:,1) = ntp_data(kcs:kce,l)
-
-      ! HO2+HO2
-      l = name2ntpindex('het_ho2   ')
-      BE_hrc(:,2) = ntp_data(kcs:kce,l)
-
-      ! Set the heterogeneous rates to small values in the stratosphere to
-      ! avoid model instability.
-      WHERE (stratflag) BE_hrc (:, 1)  = 1e-30
-      WHERE (stratflag) BE_hrc (:, 2)  = 1e-30
-
-    END IF    ! l_ukca_trophet = .TRUE.
-
   ELSE
 
     CALL ukca_chemco(nr_therm, theta_field_size, temp(kcs:kce), BE_tnd,        &
@@ -546,22 +514,22 @@ DO k=1,model_levels
 
   BE_y(:,:) = 0.0
   DO i = 1,jpspec
-    DO j = 1,jpctr
+    j_loop1: DO j = 1,jpctr
       IF (speci(i) == advt(j)) THEN
         BE_y(:,i) = zftr(:,j)
-        EXIT
+        EXIT j_loop1
       END IF
-    END DO
+    END DO j_loop1
   END DO
 
   ! Assign non-advected concentrations to species concentrations
   DO i = 1,jpspec
-    DO j = 1,nnaf
+    j_loop2: DO j = 1,nnaf
       IF (speci(i) == nadvt(j)) THEN
         BE_y(:,i) = zfnatr(:,j)
-        EXIT
+        EXIT j_loop2
       END IF
-    END DO
+    END DO j_loop2
   END DO
 
   IF (ukca_config%l_ukca_aerchem .OR. ukca_config%l_ukca_raqaero) THEN
@@ -599,7 +567,7 @@ DO k=1,model_levels
     IF (uph2so4inaer == 1) ystore(:) = BE_y(:,nn_h2so4)
 
     CALL ukca_deriv_raqaero(nr_therm, n_be_calls, theta_field_size, dts,       &
-                            BE_rc, BE_hrc, BE_wetrt, BE_dryrt,                 &
+                            BE_rc, BE_wetrt, BE_dryrt,                         &
                             photol_rates(kcs:kce,:), BE_h2o, BE_y,             &
                             so2_wetox_H2O2, so2_wetox_O3, so2_dryox_OH)
 
@@ -622,12 +590,12 @@ DO k=1,model_levels
   END IF
 
   DO j = 1,jpctr
-    DO i = 1,jpspec
+    i_loop1: DO i = 1,jpspec
       IF (advt(j) == speci(i)) THEN
         zftr(:,j) = BE_y(:,i)
-        EXIT
+        EXIT i_loop1
       END IF
-    END DO
+    END DO i_loop1
   END DO
 
   DO js = 1, jpctr
@@ -636,12 +604,12 @@ DO k=1,model_levels
 
   ! Convert non-advected tracers back to vmr
   DO j = 1,nnaf
-    DO i = 1,jpspec
+    i_loop2: DO i = 1,jpspec
       IF (nadvt(j) == speci(i)) THEN
         zfnatr(:,j) = BE_y(:,i)/BE_tnd(:)
-        EXIT
+        EXIT i_loop2
       END IF
-    END DO
+    END DO i_loop2
   END DO
 
   ! Set the value of all non-transported prognostics here

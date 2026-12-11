@@ -29,8 +29,7 @@ USE ukca_config_specification_mod, ONLY: ukca_config, int_method_nr
 USE yomhook, ONLY: lhook, dr_hook
 USE parkind1, ONLY: jprb, jpim
 
-USE ukca_missing_data_mod, ONLY: imdi
-
+USE missing_data_mod, ONLY: imdi
 IMPLICIT NONE
 PUBLIC
 
@@ -301,7 +300,6 @@ INTEGER, PARAMETER :: nss_n=3        !    "         "
 INTEGER, PARAMETER :: nss_h=4        !    "         "
 
 REAL    :: cdt                       ! chemistry timestep
-REAL    :: cdt_diag                  ! chem. timestep for writing diagnostics
 REAL    :: peps                      !
 REAL, PARAMETER :: tslimit = 1200.0  ! timestep limit for some solvers
 
@@ -316,7 +314,6 @@ INTEGER :: nro2           ! Counter for Non-transported RO2 species
 INTEGER :: nuni
 INTEGER :: nsst           ! No of steady-state species
 INTEGER :: ncsteps        ! No of chemical steps
-INTEGER :: ncsteps_factor ! Factor for ncsteps halvings
 INTEGER :: nit0=20        ! ftoy iterations with method=0
 INTEGER :: nfphot
 INTEGER :: jsubs
@@ -356,11 +353,11 @@ LOGICAL :: ltrig
 CHARACTER(LEN=*), PARAMETER, PRIVATE :: ModuleName='ASAD_MOD'
 
 ! Variables which should be stored separately on each thread
-!$OMP THREADPRIVATE(cdt, cdt_diag, co3, deriv, dpd, dpw, ej, emr,              &
+!$OMP THREADPRIVATE(cdt, co3, deriv, dpd, dpw, ej, emr,                        &
 !$OMP               f, fdot, fj, fpsc1, fpsc2, ftilde,                         &
 !$OMP               interval, ipa, jsubs,                                      &
 !$OMP               lati, linfam, ltrig, modified_map,                         &
-!$OMP               ncsteps, ncsteps_factor, p, pd, pmintnd, prk, prod,        &
+!$OMP               ncsteps, p, pd, pmintnd, prk, prod,                        &
 !$OMP               qa, ratio, rk,                                             &
 !$OMP               sh2o, shno3, slos, spfj, sph2o, sphno3,                    &
 !$OMP               t, t300, tnd, wp, co2, y, ydot, za)
@@ -696,7 +693,6 @@ IF (.NOT. ALLOCATED(za)) ALLOCATE(za(n_points))
 
 IF (method == int_method_NR) THEN
   IF (.NOT. ALLOCATED(spfj))  ALLOCATE(spfj(n_points,spfjsize_max))
-  spfj(:,:) = 0.0
 END IF
 
 prod => pd(:,1:jpspec)
@@ -707,40 +703,18 @@ slos => pd(:,jpspec+1:2*jpspec)
 deriv(:,:,:) = 1.0
 
 !     Clear the species arrays
+f(:,:)      = 0.0
+fdot(:,:)   = 0.0
+ej(:,:)     = 0.0
 linfam(:,:) = .FALSE.
 
-co2(:)    = 0.0
-co3(:)    = 0.0
-dpd(:,:)  = 0.0
-dpw(:,:)  = 0.0
-ej(:,:)   = 0.0
-emr(:,:)  = 0.0
-f(:,:)    = 0.0
-fdot(:,:) = 0.0
-fj(:,:,:) = 0.0
-fpsc1(:)  = 0.0
-fpsc2(:)  = 0.0
-ftilde(:,:)= 0.0
-ipa(:,:)  = 0
-lati(:)   = 0.0
-p(:)      = 0.0
-pd(:,:)   = 0.0
-pmintnd(:)= 0.0
-prod(:,:) = 0.0
-qa(:,:)   = 0.0
-ratio(:,:)= 0.0
-sh2o(:)   = 0.0
-shno3(:)  = 0.0
-slos(:,:) = 0.0
-sph2o(:)  = 0.0
-sphno3(:) = 0.0
-t(:)      = 0.0
-t300(:)   = 0.0
-tnd(:)    = 0.0
-wp(:)     = 0.0
 y(:,:)    = 0.0
 ydot(:,:) = 0.0
-za(:)     = 0.0
+prod(:,:) = 0.0
+slos(:,:) = 0.0
+dpd(:,:)  = 0.0
+dpw(:,:)  = 0.0
+emr(:,:)  = 0.0
 
 !     Clear the rates and index arrays
 rk(:,:)   = 0.0

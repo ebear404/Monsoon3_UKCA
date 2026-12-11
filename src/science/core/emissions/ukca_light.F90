@@ -64,8 +64,9 @@ SUBROUTINE ukca_light(delta_lambda,delta_phi,ppress,niv,                       &
 
 USE yomhook,         ONLY: lhook, dr_hook
 USE parkind1,        ONLY: jprb, jpim
-USE ukca_config_constants_mod, ONLY: avogadro
-USE ukca_constants,  ONLY: recip_pi_over_180, m_n
+USE ukca_um_legacy_mod, ONLY: recip_pi_over_180
+USE chemistry_constants_mod, ONLY: avogadro
+USE ukca_constants,  ONLY: m_n
 USE ukca_config_specification_mod, ONLY: ukca_config, i_light_param_ext,       &
                                          i_light_param_pr, i_light_param_luhar
 
@@ -306,9 +307,9 @@ IF ( total_flash_rate > 0.0 ) THEN
 
   !         Work out which pressure is closest to 500 hPa
 
-  check_pressure: DO jniv = niv,1,-1
-    IF (ppress(jniv) >= 50000.0) EXIT check_pressure
-  END DO check_pressure
+  loop: DO jniv = niv,1,-1
+    IF (ppress(jniv) >= 50000.0) EXIT loop
+  END DO loop
 
   !         3 from cloud base to 2 above top
   !         KLT is the level above cloud top

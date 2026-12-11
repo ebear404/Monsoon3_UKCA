@@ -196,20 +196,10 @@ USE ukca_fieldname_mod,  ONLY: maxlen_fieldname,                               &
   fldname_inferno_nox,                                                         &
   fldname_inferno_oc,                                                          &
   fldname_inferno_so2,                                                         &
-  fldname_inferno_c2h4,                                                        &
-  fldname_inferno_c2h6,                                                        &
-  fldname_inferno_c3h8,                                                        &
-  fldname_inferno_hcho,                                                        &
-  fldname_inferno_mecho,                                                       &
-  fldname_inferno_nh3,                                                         &
-  fldname_inferno_dms,                                                         &
   fldname_lscat_zhang,                                                         &
   fldname_grid_area_fullht,                                                    &
   fldname_grid_volume,                                                         &
-  fldname_grid_airmass,                                                        &
-  fldname_rel_humid_frac,                                                      &
-  fldname_rel_humid_frac_clr,                                                  &
-  fldname_qsvp
+  fldname_grid_airmass
 
 USE ukca_environment_fields_mod, ONLY: environ_field_info, environ_field_ptrs, &
                                        l_environ_field_available,              &
@@ -386,8 +376,11 @@ USE ukca_config_specification_mod, ONLY: ukca_config_spec_type,                &
                                          i_ukca_activation_arg,                &
                                          i_light_param_ext,                    &
                                          i_light_param_off,                    &
-                                         i_top_bc,                             &
-                                         i_primss_method_jaegle
+                                         i_top_bc
+
+USE photol_api_mod, ONLY:                photol_get_config,                    &
+                                         photolysis_off, photolysis_strat_only,&
+                                         photolysis_2d, photolysis_fastjx
 
 USE ukca_chem_defs_mod, ONLY: ratj_defs
 ! Need ratj_defs to calculate the dimensions of photol_rates array
@@ -396,7 +389,7 @@ USE ukca_um_legacy_mod, ONLY: tdims
 !!!! tdims required to replicate results impacted by cloud_frac level offset
 !!!! bug pending removal of temporary logical l_fix_ukca_cloud_frac
 
-USE ukca_missing_data_mod, ONLY: imdi
+USE missing_data_mod, ONLY: imdi
 
 IMPLICIT NONE
 
@@ -417,7 +410,7 @@ CHARACTER(LEN=maxlen_procname), OPTIONAL, INTENT(OUT) :: error_routine
 ! Local variables
 
 ! Field counts
-INTEGER, PARAMETER :: n_max = 151  ! Maximum number of environment fields
+INTEGER, PARAMETER :: n_max = 148  ! Maximum number of environment fields
 INTEGER :: n                       ! Count of environment fields selected
 INTEGER :: i                       ! Counter for loops
 
@@ -432,6 +425,9 @@ TYPE(env_field_info_type) :: fld_info_default
 
 ! Requirement for solar angle calculations
 LOGICAL :: l_solang
+
+! Get the photolysis scheme being used
+INTEGER :: photol_scheme
 
 ! Requirement for external lower BC values for a stratospheric chemistry scheme
 LOGICAL :: l_req_strat_lbc
@@ -453,10 +449,10 @@ IF (PRESENT(error_routine)) error_routine = ''
 ! Ensure all environment-related data are in uninitialised state
 IF (l_environ_req_available) CALL clear_environment_req()
 
-! If run does not include chemistry or aerosol then no fields are required
-! so set array sizes to zero, set public flag to show that the environment
-! fields requirement is available and return
-IF ((.NOT. ukca_config%l_ukca_chem) .AND. (.NOT. ukca_config%l_ukca_mode)) THEN
+! If run does not include chemistry then no fields are required so set array
+! sizes to zero, set public flag to show that the environment fields
+! requirement is available and return
+IF (.NOT. ukca_config%l_ukca_chem) THEN
   ALLOCATE(environ_field_varnames(0))
   ALLOCATE(environ_field_info(0))
   ALLOCATE(environ_field_ptrs(0))
@@ -500,14 +496,13 @@ fld_info(:) = fld_info_default
 ! photolysis scheme is used. This is temporary pending completion of the
 ! separation of photolysis from UKCA. (In that case, they are not used
 ! internally.)
+CALL photol_get_config(i_photol_scheme=photol_scheme)
 
 l_solang = ukca_config%l_ukca_offline .OR. ukca_config%l_ukca_offline_be .OR.  &
            (ukca_config%l_diurnal_isopems .AND.                                &
             .NOT. ukca_config%l_ukca_emissions_off) .OR.                       &
-           ukca_config%i_photol_scheme ==                                      &
-             ukca_config%i_photol_scheme_fastjx .OR.                           &
-           ukca_config%i_photol_scheme ==                                      &
-             ukca_config%i_photol_scheme_strat_only
+           photol_scheme == photolysis_fastjx .OR.                             &
+           photol_scheme == photolysis_strat_only
 
 n = 0
 
@@ -766,7 +761,7 @@ END IF
 ! (In that case, they are not used internally.)
 IF (ukca_config%i_ukca_light_param == i_light_param_pr .OR.                    &
     ukca_config%i_ukca_light_param == i_light_param_luhar .OR.                 &
-    ukca_config%i_photol_scheme == ukca_config%i_photol_scheme_fastjx) THEN
+    photol_scheme == photolysis_fastjx) THEN
   n = n + 1
   IF (n <= n_max) THEN
     fld_names(n) = fldname_conv_cloud_base
@@ -878,9 +873,7 @@ IF (ukca_config%l_ukca_intdd .OR. glomap_config%l_mode_bln_on .OR.             &
 END IF
 
 ! Surface temperature is required for dry deposition or marine DMS emissions
-! or sea-salt emissions with the Jaegle scheme
-IF ((.NOT. ukca_config%l_ukca_drydep_off) .OR. ukca_config%l_seawater_dms .OR. &
-    (glomap_config%i_primss_method == i_primss_method_jaegle)) THEN
+IF ((.NOT. ukca_config%l_ukca_drydep_off) .OR. ukca_config%l_seawater_dms) THEN
   n = n + 1
   IF (n <= n_max) THEN
     fld_names(n) = fldname_tstar
@@ -941,7 +934,7 @@ END IF  ! .NOT. ukca_config%l_ukca_drydep_off
 ! Convective cloud liquid water path and surface albedo are required for
 ! for photolysis if Fast-JX is used. This is temporary pending completion of
 ! the separation of photolysis from UKCA. (They are not used internally.)
-IF (ukca_config%i_photol_scheme == ukca_config%i_photol_scheme_fastjx) THEN
+IF (photol_scheme == photolysis_fastjx) THEN
   n = n + 1
   IF (n <= n_max) THEN
     fld_names(n) = fldname_conv_cloud_lwp
@@ -1066,7 +1059,7 @@ END IF  !.NOT. ukca_config%l_ukca_emissions_off
 ! temporary pending completion of the separation of photolysis from UKCA.
 IF ((.NOT. ukca_config%l_ukca_emissions_off) .OR.                              &
     ukca_config%l_ukca_intdd .OR. glomap_config%l_ddepaer .OR.                 &
-    ukca_config%i_photol_scheme == ukca_config%i_photol_scheme_fastjx) THEN
+    photol_scheme == photolysis_fastjx) THEN
   n = n + 1
   IF (n <= n_max) THEN
     fld_names(n) = fldname_land_sea_mask
@@ -1129,12 +1122,10 @@ END IF
 ! It is required anyway if nitrate emissions are produced (irrespective of
 ! whether emissions updates are suppressed) or if PSC heterogeneous chemistry
 ! is used with climatological surface area and CLASSIC SO4.
-! It is not required if nitrate production is done in the core aerosol routines
 IF ((.NOT. (ukca_config%l_ukca_emissions_off .OR.                              &
            ukca_config%l_suppress_ems)) .OR.                                   &
-    (.NOT. glomap_config%l_no3_prod_in_aero_step .AND.                         &
-    (glomap_config%l_ukca_fine_no3_prod .OR.                                   &
-    glomap_config%l_ukca_coarse_no3_prod)) .OR.                                &
+    glomap_config%l_ukca_fine_no3_prod .OR.                                    &
+    glomap_config%l_ukca_coarse_no3_prod .OR.                                  &
     (ukca_config%l_ukca_het_psc .AND. ukca_config%l_ukca_sa_clim .AND.         &
      ukca_config%l_use_classic_so4)) THEN
   n = n + 1
@@ -1151,7 +1142,7 @@ END IF
 ! Convective cloud amount and cloud fraction are required for photolysis
 ! if Fast-JX is used. This is temporary pending completion of the separation
 ! of photolysis from UKCA. (They are not used internally.)
-IF (ukca_config%i_photol_scheme == ukca_config%i_photol_scheme_fastjx) THEN
+IF (photol_scheme == photolysis_fastjx) THEN
   n = n + 1
   IF (n <= n_max) fld_names(n) = fldname_conv_cloud_amount
   n = n + 1
@@ -1274,40 +1265,15 @@ ELSE IF ((ukca_config%l_ukca_trop .OR. ukca_config%l_ukca_raq .OR.             &
   END IF
 END IF
 
-! Additional humidity fields may be required if option to use external
-! relative humidity fields is selected
-IF (ukca_config%l_environ_rel_humid) THEN
-  ! Relative humidity is required for chemistry or for GLOMAP-mode if
-  ! nucleation is active or the Plumeria scheme for volcanic emissions is used
-  IF (ukca_config%l_ukca_chem .OR. glomap_config%l_mode_bhn_on .OR.            &
-      ukca_config%l_ukca_so2ems_plumeria) THEN
-    n = n + 1
-    IF (n <= n_max) fld_names(n) = fldname_rel_humid_frac
-  END IF
-  ! Clear-sky relative humidity is required if GLOMAP-mode is on
-  IF (ukca_config%l_ukca_mode) THEN
-    n = n + 1
-    IF (n <= n_max) fld_names(n) = fldname_rel_humid_frac_clr
-  END IF
-  ! Saturation vapour pressure is required if the Activate scheme is used
-  IF (glomap_config%i_ukca_activation_scheme == i_ukca_activation_arg) THEN
-    n = n + 1
-    IF (n <= n_max) fld_names(n) = fldname_qsvp
-  END IF
-END IF
-
-! Cloud liquid fraction is required if relative humidity fields are calculated
-! internally and GLOMAP-mode is on. Also, it is always required if nucleation
-! scavenging is on in GLOMAP-mode.
-IF (((.NOT. ukca_config%l_environ_rel_humid) .AND. ukca_config%l_ukca_mode)    &
-    .OR. glomap_config%l_aero_rainout) THEN
+! Cloud liquid fraction is always required if GLOMAP-mode is on
+IF (ukca_config%l_ukca_mode) THEN
   n = n + 1
   IF (n <= n_max) fld_names(n) = fldname_cloud_liq_frac
 END IF
 
 ! Autoconversion, accretion and riming rates are required if
 ! nucleation scavenging is on in GLOMAP-mode
-IF (glomap_config%l_aero_rainout) THEN
+IF (glomap_config%l_rainout) THEN
   n = n + 1
   IF (n <= n_max) fld_names(n) = fldname_autoconv
   n = n + 1
@@ -1393,13 +1359,11 @@ END IF
 
 ! Exner pressure on rho levels is always required unless emssions are off or
 ! tracer updates from emissions and boundary layer mixing are suppressed.
-! It is required anyway if nitrate emissions are produced, though not required
-! if nitrate is handled in core aerosol routines
+! It is required anyway if nitrate emissions are produced.
 IF ((.NOT. (ukca_config%l_ukca_emissions_off .OR.                              &
            ukca_config%l_suppress_ems)) .OR.                                   &
-    (.NOT. glomap_config%l_no3_prod_in_aero_step .AND.                         &
-           (glomap_config%l_ukca_fine_no3_prod .OR.                            &
-           glomap_config%l_ukca_coarse_no3_prod))) THEN
+    glomap_config%l_ukca_fine_no3_prod .OR.                                    &
+    glomap_config%l_ukca_coarse_no3_prod) THEN
   n = n + 1
   IF (n <= n_max) THEN
     fld_names(n) = fldname_exner_rho_levels
@@ -1580,48 +1544,6 @@ IF (.NOT. ukca_config%l_ukca_emissions_off) THEN
       IF (ukca_config%l_ukca_inferno) THEN
         l_req_emiss = .TRUE.
         use_fldname = fldname_inferno_so2
-      END IF
-
-    CASE ('C2H4')
-      IF (ukca_config%l_ukca_inferno) THEN
-        l_req_emiss = .TRUE.
-        use_fldname = fldname_inferno_c2h4
-      END IF
-
-    CASE ('C2H6')
-      IF (ukca_config%l_ukca_inferno) THEN
-        l_req_emiss = .TRUE.
-        use_fldname = fldname_inferno_c2h6
-      END IF
-
-    CASE ('C3H8')
-      IF (ukca_config%l_ukca_inferno) THEN
-        l_req_emiss = .TRUE.
-        use_fldname = fldname_inferno_c3h8
-      END IF
-
-    CASE ('HCHO')
-      IF (ukca_config%l_ukca_inferno) THEN
-        l_req_emiss = .TRUE.
-        use_fldname = fldname_inferno_hcho
-      END IF
-
-    CASE ('MeCHO')
-      IF (ukca_config%l_ukca_inferno) THEN
-        l_req_emiss = .TRUE.
-        use_fldname = fldname_inferno_mecho
-      END IF
-
-    CASE ('NH3')
-      IF (ukca_config%l_ukca_inferno) THEN
-        l_req_emiss = .TRUE.
-        use_fldname = fldname_inferno_nh3
-      END IF
-
-    CASE ('DMS')
-      IF (ukca_config%l_ukca_inferno) THEN
-        l_req_emiss = .TRUE.
-        use_fldname = fldname_inferno_dms
       END IF
     END SELECT
 
@@ -2224,12 +2146,12 @@ environ_field_available = .FALSE.
 
 ! Proceed only if environment fields requirement has been set
 IF ( l_environ_req_available ) THEN
-  check_varnames: DO i = 1, SIZE(environ_field_varnames)
+  fields_loop: DO i = 1, SIZE(environ_field_varnames)
     IF (varname == environ_field_varnames(i)) THEN
       environ_field_available = l_environ_field_available(i)
-      EXIT check_varnames
+      EXIT fields_loop
     END IF
-  END DO check_varnames
+  END DO fields_loop
   ! If we are here the supplied varname does not match any required env field
 END IF
 
@@ -2363,24 +2285,16 @@ DO i = 1, SIZE(environ_field_varnames)
       error_code_ptr = errcode_ukca_internal_fault
     END IF
   CASE (group_land_real)
-    ! 1D field (may have size 0 if no land points)
+    ! 1D field
     IF (ASSOCIATED(environ_ptrs(i)%value_1d_real)) THEN
-      IF (SIZE(environ_ptrs(i)%value_1d_real) == 0) THEN
-        WRITE(umMessage,'(A,I5,1X,I3,1X,A20,3(1X,A11))')                       &
-              l_border, id_code,                                               &
-              environ_field_info(i)%group,                                     &
-              environ_field_varnames(i),                                       &
-              '***********', '***********', '***********'
-      ELSE
-        WRITE(umMessage,'(A,I5,1X,I3,1X,A20,3(1X,E11.4))')                     &
-              l_border, id_code,                                               &
-              environ_field_info(i)%group,                                     &
-              environ_field_varnames(i),                                       &
-              MAXVAL(environ_ptrs(i)%value_1d_real),                           &
-              MINVAL(environ_ptrs(i)%value_1d_real),                           &
-              SUM(environ_ptrs(i)%value_1d_real) /                             &
-              SIZE(environ_ptrs(i)%value_1d_real)
-      END IF
+      WRITE(umMessage,'(A,I5,1X,I3,1X,A20,3(1X,E11.4))')                       &
+            l_border, id_code,                                                 &
+            environ_field_info(i)%group,                                       &
+            environ_field_varnames(i),                                         &
+            MAXVAL(environ_ptrs(i)%value_1d_real),                             &
+            MINVAL(environ_ptrs(i)%value_1d_real),                             &
+            SUM(environ_ptrs(i)%value_1d_real) /                               &
+            SIZE(environ_ptrs(i)%value_1d_real)
       CALL umPrint(umMessage,src=RoutineName)
     ELSE
       error_code_ptr = errcode_ukca_internal_fault
@@ -2401,24 +2315,16 @@ DO i = 1, SIZE(environ_field_varnames)
       error_code_ptr = errcode_ukca_internal_fault
     END IF
   CASE (group_flat_real, group_landtile_real, group_landpft_real)
-    ! 2D real field (may have size 0 if no land points)
+    ! 2D real field
     IF (ASSOCIATED(environ_ptrs(i)%value_2d_real)) THEN
-      IF (SIZE(environ_ptrs(i)%value_2d_real, DIM=1) == 0) THEN
-        WRITE(umMessage,'(A,I5,1X,I3,1X,A20,3(1X,A11))')                       &
-              l_border, id_code,                                               &
-              environ_field_info(i)%group,                                     &
-              environ_field_varnames(i),                                       &
-              '***********', '***********', '***********'
-      ELSE
-        WRITE(umMessage,'(A,I5,1X,I3,1X,A20,3(1X,E11.4))')                     &
-              l_border, id_code,                                               &
-              environ_field_info(i)%group,                                     &
-              environ_field_varnames(i),                                       &
-              MAXVAL(environ_ptrs(i)%value_2d_real),                           &
-              MINVAL(environ_ptrs(i)%value_2d_real),                           &
-              SUM(environ_ptrs(i)%value_2d_real) /                             &
-              SIZE(environ_ptrs(i)%value_2d_real)
-      END IF
+      WRITE(umMessage,'(A,I5,1X,I3,1X,A20,3(1X,E11.4))')                       &
+            l_border, id_code,                                                 &
+            environ_field_info(i)%group,                                       &
+            environ_field_varnames(i),                                         &
+            MAXVAL(environ_ptrs(i)%value_2d_real),                             &
+            MINVAL(environ_ptrs(i)%value_2d_real),                             &
+            SUM(environ_ptrs(i)%value_2d_real) /                               &
+            SIZE(environ_ptrs(i)%value_2d_real)
       CALL umPrint(umMessage,src=RoutineName)
     ELSE
       error_code_ptr = errcode_ukca_internal_fault

@@ -36,8 +36,8 @@ CHARACTER(LEN=*), PARAMETER, PRIVATE :: ModuleName = 'UKCA_AGEING_MOD'
 
 CONTAINS
 
-SUBROUTINE ukca_ageing(nbox,nchemg,nbudaer,nd,md,mdt,ageterm1,ageterm2,        &
-                       wetdp,bud_aer_mas)
+SUBROUTINE ukca_ageing(nbox,nchemg,nbudaer,nd,md,mdt,                          &
+ ageterm1,ageterm2,wetdp,bud_aer_mas,iagecoagnucl67)
 !----------------------------------------------------------
 !
 ! Purpose
@@ -65,6 +65,7 @@ SUBROUTINE ukca_ageing(nbox,nchemg,nbudaer,nd,md,mdt,ageterm1,ageterm2,        &
 !             as a result of coagulation with smaller soluble modes
 !             (in molecules cpt /cm3/DTZ)
 ! WETDP     : Wet diameter corresponding to mean sized particle
+! IAGECOAGNUCL67: Switch ageing,coag & nucl involving modes6&7 on(1)/off(0)
 !
 ! Outputs
 ! -------
@@ -88,6 +89,7 @@ SUBROUTINE ukca_ageing(nbox,nchemg,nbudaer,nd,md,mdt,ageterm1,ageterm2,        &
 ! CP_COAG_ADDED : Switch for whether added on ageing flux by
 !                 coagulation to that cpt already
 !                 (loop over jv --- need to make sure only count once)
+! TOPMODE   : Highest number mode for which ageing occurs.
 !
 ! Inputted by module UKCA_CONSTANTS
 ! ---------------------------------
@@ -104,7 +106,6 @@ SUBROUTINE ukca_ageing(nbox,nchemg,nbudaer,nd,md,mdt,ageterm1,ageterm2,        &
 ! MM        : Molar masses of components (kg per mole)
 ! NUM_EPS   : Value of NEWN below which do not recalculate MD (per cc)
 !             or carry out process
-! TOPMODE   : Highest number mode for which ageing occurs.
 ! CP_SU     : Component where sulfate is stored
 ! CP_BC     : Component in which black carbon is stored
 ! CP_OC     : Component in which primary organic carbon is stored
@@ -119,8 +120,7 @@ SUBROUTINE ukca_ageing(nbox,nchemg,nbudaer,nd,md,mdt,ageterm1,ageterm2,        &
 !--------------------------------------------------------------------
 
 USE ukca_config_specification_mod, ONLY:                                       &
-    glomap_variables,                                                          &
-    glomap_config
+    glomap_variables
 
 USE ukca_mode_setup,    ONLY:                                                  &
     nmodes,                                                                    &
@@ -131,7 +131,6 @@ USE ukca_mode_setup,    ONLY:                                                  &
     cp_oc,                                                                     &
     cp_du,                                                                     &
     cp_so,                                                                     &
-    cp_mp,                                                                     &
     mode_nuc_sol,                                                              &
     mode_cor_sol,                                                              &
     mode_ait_insol,                                                            &
@@ -145,9 +144,7 @@ USE ukca_setup_indices, ONLY: condensable,                                     &
         nmasagedsuintr63, nmasagedocintr63, nmasagedsointr63,                  &
         nmasagedduintr63, nmasagedsuintr74, nmasagedocintr74,                  &
         nmasagedsointr74, nmasagedduintr74, nmasagedsuintr84,                  &
-        nmasagedocintr84, nmasagedsointr84, nmasagedduintr84,                  &
-        nmasagedmpintr52, nmasagedmpintr63, nmasagedmpintr74,                  &
-        nmasagedmpintr84
+        nmasagedocintr84, nmasagedsointr84, nmasagedduintr84
 
 USE yomhook,            ONLY: lhook, dr_hook
 USE parkind1,           ONLY: jprb, jpim
@@ -166,6 +163,7 @@ REAL, INTENT(IN OUT) :: nd(nbox,nmodes)
 REAL, INTENT(IN OUT) :: md(nbox,nmodes,glomap_variables%ncp)
 REAL, INTENT(IN OUT) :: mdt(nbox,nmodes)
 REAL, INTENT(IN OUT) :: bud_aer_mas(nbox,0:nbudaer)
+INTEGER, INTENT(IN) :: iagecoagnucl67
 !
 ! .. Local variables
 
@@ -177,7 +175,6 @@ REAL,    POINTER :: mm(:)
 LOGICAL, POINTER :: mode(:)
 INTEGER, POINTER :: ncp
 REAL,    POINTER :: num_eps(:)
-INTEGER, POINTER :: topmode
 
 INTEGER :: jl
 INTEGER :: jv
@@ -186,6 +183,7 @@ INTEGER :: jmode
 INTEGER :: tmode ! target mode
 INTEGER :: icp
 INTEGER :: cp_coag_added(glomap_variables%ncp)
+INTEGER :: topmode
 REAL    :: totage(glomap_variables%ncp)
 REAL    :: totage_jv
 REAL    :: totage1(glomap_variables%ncp)
@@ -214,7 +212,13 @@ mm          => glomap_variables%mm
 mode        => glomap_variables%mode
 ncp         => glomap_variables%ncp
 num_eps     => glomap_variables%num_eps
-topmode     => glomap_variables%topmode
+
+!set limit of modes to be aged
+IF (iagecoagnucl67 == 1 ) THEN
+  topmode = mode_sup_insol
+ELSE
+  topmode = mode_ait_insol
+END IF
 
 DO imode=mode_ait_insol,topmode ! loop over insoluble modes
   IF (mode(imode)) THEN
@@ -337,11 +341,7 @@ DO imode=mode_ait_insol,topmode ! loop over insoluble modes
                     bud_aer_mas(jl,nmasagedocintr52)=                          &
                     bud_aer_mas(jl,nmasagedocintr52)+naged*md(jl,imode,icp)
                   END IF
-                  IF ((icp == cp_mp) .AND. (nmasagedmpintr52 > 0)) THEN
-                    bud_aer_mas(jl,nmasagedmpintr52)=                          &
-                    bud_aer_mas(jl,nmasagedmpintr52)+naged*md(jl,imode,icp)
-                  END IF
-                  !! .. above 3 lines account for transfer of mass due to aged
+                  !! .. above 2 lines account for transfer of mass due to aged
                   !      aerosol
                 END IF ! if mode is Aitken-insoluble
                 IF (imode == mode_acc_insol) THEN
@@ -365,11 +365,7 @@ DO imode=mode_ait_insol,topmode ! loop over insoluble modes
                     bud_aer_mas(jl,nmasagedduintr63)=                          &
                     bud_aer_mas(jl,nmasagedduintr63)+naged*md(jl,imode,icp)
                   END IF
-                  IF ((icp == cp_mp) .AND. (nmasagedmpintr63 > 0)) THEN
-                    bud_aer_mas(jl,nmasagedmpintr63)=                          &
-                    bud_aer_mas(jl,nmasagedmpintr63)+naged*md(jl,imode,icp)
-                  END IF
-                  !! .. above 2 lines account for transfer of mass due to aged
+                  !! .. above 1 line accounts for transfer of mass due to aged
                   !      aerosol
                 END IF ! if mode is accum.-insoluble
                 IF (imode == mode_cor_insol) THEN
@@ -393,11 +389,7 @@ DO imode=mode_ait_insol,topmode ! loop over insoluble modes
                     bud_aer_mas(jl,nmasagedduintr74)=                          &
                     bud_aer_mas(jl,nmasagedduintr74)+naged*md(jl,imode,icp)
                   END IF
-                  IF ((icp == cp_mp) .AND. (nmasagedmpintr74 > 0)) THEN
-                    bud_aer_mas(jl,nmasagedmpintr74)=                          &
-                    bud_aer_mas(jl,nmasagedmpintr74)+naged*md(jl,imode,icp)
-                  END IF
-                  !! .. above 2 lines account for transfer of mass due to aged
+                  !! .. above 1 line accounts for transfer of mass due to aged
                   !      aerosol
                 END IF ! if mode is coarse-insoluble
                 IF (imode == mode_sup_insol) THEN
@@ -421,11 +413,7 @@ DO imode=mode_ait_insol,topmode ! loop over insoluble modes
                     bud_aer_mas(jl,nmasagedduintr84)=                          &
                     bud_aer_mas(jl,nmasagedduintr84)+naged*md(jl,imode,icp)
                   END IF
-                  IF ((icp == cp_mp) .AND. (nmasagedmpintr84 > 0)) THEN
-                    bud_aer_mas(jl,nmasagedmpintr84)=                          &
-                    bud_aer_mas(jl,nmasagedmpintr84)+naged*md(jl,imode,icp)
-                  END IF
-                  !! .. above 2 lines account for transfer of mass due to aged
+                  !! .. above 1 line accounts for transfer of mass due to aged
                   !      aerosol
                 END IF ! if mode is super-coarse insoluble
 

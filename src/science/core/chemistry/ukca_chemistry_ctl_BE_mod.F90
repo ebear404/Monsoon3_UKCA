@@ -348,12 +348,12 @@ DO k=1,k_be_top
 
   ! Retrieve tracer concentrations
   DO j = 1,jpctr
-    DO i = 1,jpspec
+    i_loop: DO i = 1,jpspec
       IF (advt(j) == speci(i)) THEN
         tracer(kcs:kce,j) = y(:,i)/tnd(:)*c_species(j)
-        EXIT
+        EXIT i_loop
       END IF
-    END DO
+    END DO i_loop
   END DO
 
   ! Update the 3-D SO2 flux arrays (molecules cm-3 per timestep)
@@ -413,7 +413,7 @@ USE asad_trimol_mod,     ONLY: asad_trimol
 USE ukca_chem_defs_mod,  ONLY: ratb_defs, ratt_defs, rath_defs
 USE asad_mod,            ONLY: p, t, wp, spb, spt, sph, nbrkx, ntrkx, nhrkx,   &
                                rk, jpspb, jpspt, jpsph, jpbk, jptk, jphk
-USE ukca_missing_data_mod, ONLY: rmdi, imdi
+USE missing_data_mod,    ONLY: rmdi, imdi
 USE umPrintMgr,          ONLY: umPrint, umMessage
 USE ereport_mod,         ONLY: ereport
 USE yomhook,             ONLY: lhook, dr_hook

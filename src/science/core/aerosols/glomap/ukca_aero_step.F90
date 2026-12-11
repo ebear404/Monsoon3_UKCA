@@ -45,9 +45,9 @@ SUBROUTINE ukca_aero_step(nbox,nchemg,nadvg,nbudaer,                           &
  imscav_on,wetox_on,ddepaer_on,sedi_on,iso2wetoxbyo3,                          &
  dryox_in_aer,wetox_in_aer,delso2,delso2_2,                                    &
  cond_on,nucl_on,coag_on,bln_on,icoag,                                         &
- imerge,fine_no3_prod_on,coarse_no3_prod_on,hno3_uptake_coeff,                 &
- ifuchs,idcmfp,icondiam,ibln,i_nuc_method,                                     &
- iactmethod,iddepaer,inucscav,ichem,lcvrainout,l_dust_mp_slinn_impc_scav,      &
+ imerge,fine_no3_prod_on,coarse_no3_prod_on,ifuchs,                            &
+ idcmfp,icondiam,ibln,i_nuc_method,iagecoagnucl67,                             &
+ iactmethod,iddepaer,inucscav,lcvrainout,l_dust_slinn_impc_scav,               &
  verbose,checkmd_nd,intraoff,                                                  &
  interoff,s0g_dot_condensable,lwc,clwc,pvol,pvol_wat,                          &
  jlabove,ilscat,n_merge_1d,height,htpblg)
@@ -119,7 +119,6 @@ SUBROUTINE ukca_aero_step(nbox,nchemg,nadvg,nbudaer,                           &
 !  IMERGE      : Switch to use mid-pts (=1), edges (2) or dynamic (=3)
 !  FINE_NO3_PROD_ON   : Switch: controls if fine NO3 production is on
 !  COARSE_NO3_PROD_ON : Switch: controls if coarse NO3 production is on
-!  HNO3_UPTAKE_COEFF  : Uptake coefficient for HNO3 in fine NO3 production
 !  IFUCHS      : Switch : Fuchs (1964) or Fuchs-Sutugin (1971) for CC
 !  IACTMETHOD  : Switch : activation method (0=off,1=fixed ract,2=NSO3)
 !  IDDEPAER    : Switch : dry dep method (1=as in Spr05, 2=incl. sedi)
@@ -132,6 +131,7 @@ SUBROUTINE ukca_aero_step(nbox,nchemg,nadvg,nbudaer,                           &
 !   note there is an additional switch i_bhn_method (local to CALCNUCRATE)
 !   to switch between using Kulmala98 or Vehkamaki02 for BHN rate
 ! (3=use same rate at all levels either activation(IBLN=1), kinetic(IBLN=2),
+!  IAGECOAGNUCL67: Switch ageing,coag & nucle involving modes6&7 on (1)/off(0)
 !  PNAS(IBLN=3)
 !  note that if I_NUC_METHOD=3 and IBLN=3 then also add on BHN rate as in PNAS.
 !  I_NUC_METHOD: Switch : 1=use Pandis94 (no BLN), 2=use BHN with BLN if on
@@ -139,11 +139,10 @@ SUBROUTINE ukca_aero_step(nbox,nchemg,nadvg,nbudaer,                           &
 !  INUCSCAV    : Switch : scheme for removal by nucl scav
 !                (1=as GLOMAP [accsol,corsol], 2=scav params as Stier05]
 !                 3=as (1) but no nucl scav of modes 6 & 7 )
-!  ICHEM              : Switch for gas phase chemistry scheme (0=off,1=on)
 !  LCVRAINOUT  : Switch : .FALSE. to disable convective rainout if done
 !                          alongside convective transport
-!  l_dust_mp_slinn_impc_scav : Switch : .TRUE. for new dust and microplastics
-!                                              impaction scavenging scheme
+!  l_dust_slinn_impc_scav : Switch : .TRUE. for new dust impaction
+!                         scavenging scheme
 !  VERBOSE     : If =1 prints min/max (ND,MDT etc) after each process
 !                for 1st grid box (for box model tests)
 !  INTRAOFF    : Switch to turn off intra-modal coagulation
@@ -233,6 +232,7 @@ SUBROUTINE ukca_aero_step(nbox,nchemg,nadvg,nbudaer,                           &
 !  CONDENSABLE        : Logical variable defining which cpts are condensable
 !  CONDENSABLE_CHOICE : Indices of aerosol components into which condensable
 !                         gases go to
+!  ICHEM              : Switch for gas phase chemistry scheme (0=off,1=on)
 !  MH2O2              : Index of MM_GAS, WTRATC and S0G for H2O2
 !  MH2O2F             : Index of MM_GAS, WTRATC and S0G for H2O2F
 !  MH2SO4             : Index of MM_GAS, WTRATC and S0G for H2SO4
@@ -323,6 +323,7 @@ USE ukca_remode_mod,                         ONLY:                             &
 USE ukca_setup_indices,                      ONLY:                             &
     condensable,                                                               &
     condensable_choice,                                                        &
+    ichem,                                                                     &
     mh2o2,                                                                     &
     mh2o2f,                                                                    &
     mh2so4,                                                                    &
@@ -386,8 +387,8 @@ INTEGER, INTENT(IN) :: idcmfp
 INTEGER, INTENT(IN) :: icondiam
 INTEGER, INTENT(IN) :: ibln
 INTEGER, INTENT(IN) :: i_nuc_method
+INTEGER, INTENT(IN) :: iagecoagnucl67
 INTEGER, INTENT(IN) :: inucscav
-INTEGER, INTENT(IN) :: ichem
 INTEGER, INTENT(IN) :: verbose
 INTEGER, INTENT(IN) :: checkmd_nd
 INTEGER, INTENT(IN) :: intraoff
@@ -398,7 +399,7 @@ INTEGER, INTENT(IN) :: jlabove(nbox)
 INTEGER, INTENT(IN) :: ilscat(nbox)
 INTEGER (KIND=integer_32), INTENT(IN OUT) :: n_merge_1d(nbox,nmodes)
 LOGICAL, INTENT(IN) :: lcvrainout
-LOGICAL, INTENT(IN) :: l_dust_mp_slinn_impc_scav
+LOGICAL, INTENT(IN) :: l_dust_slinn_impc_scav
 
 REAL, INTENT(IN OUT) :: rhopar(nbox,nmodes)
 REAL, INTENT(IN OUT) :: dvol(nbox,nmodes)
@@ -441,7 +442,6 @@ REAL, INTENT(IN) :: lwc(nbox)
 REAL, INTENT(IN) :: clwc(nbox)
 REAL, INTENT(IN) :: htpblg(nbox)
 REAL, INTENT(IN) :: height(nbox)
-REAL, INTENT(IN) :: hno3_uptake_coeff
 !
 ! .. Outputs
 REAL, INTENT(IN OUT) :: nd(nbox,nmodes)
@@ -544,6 +544,15 @@ CALL ukca_calc_drydiam( nbox, glomap_variables,                                &
 !     Initial remode call (check if advection taken DRYDP out of bounds)
 CALL ukca_remode(nbox,nbudaer,nd,md,mdt,drydp,                                 &
                  imerge,bud_aer_mas,n_merge_1d,pmid)
+!
+!     Recalculate dry and wet diameter and volume after re-moding
+CALL ukca_calc_drydiam( nbox, glomap_variables,                                &
+                        nd, md, mdt, drydp, dvol )
+!
+CALL ukca_volume_mode(glomap_variables,nbox, nd,md,mdt,                        &
+                      RH_clr,dvol,drydp,t,pmid,s,                              &
+                      mdwat,wvol,wetdp,rhopar,pvol,pvol_wat)
+
 
 !
 IF (checkmd_nd == 1) THEN
@@ -569,12 +578,12 @@ CALL ukca_volume_mode(glomap_variables,nbox, nd,md,mdt,                        &
 IF (imscav_on == 1) THEN
   !
   CALL ukca_impc_scav(nbox,nbudaer,nd,md,                                      &
- crain,drain,csnow,dsnow,wetdp,dtc,l_dust_mp_slinn_impc_scav,bud_aer_mas)
+ crain,drain,csnow,dsnow,wetdp,dtc,l_dust_slinn_impc_scav,bud_aer_mas)
 
   ! Run new impaction scavenging scheme for UKCA dust
-  IF (l_dust_mp_slinn_impc_scav) THEN
+  IF (l_dust_slinn_impc_scav) THEN
     CALL ukca_impc_scav_dust(nbox,nbudaer,nd,md,mdt,crain,drain,               &
-                             wetdp,dtc,bud_aer_mas,iextra_checks)
+                             wetdp,dtc,bud_aer_mas)
   END IF
   !
   IF (checkmd_nd == 1) THEN
@@ -828,37 +837,35 @@ DO imts=1,nmts
   !     Calculate rate of condensation of gases onto existing particles
   !     and nucleation rate
   !
-  IF (ichem == 1) THEN
-    DO jv=1,nchemg ! loop over gas phase components
-      IF (condensable(jv)) THEN
+  DO jv=1,nchemg ! loop over gas phase components
+    IF (condensable(jv)) THEN
+      !
+      !        Set index of cpt into which condensable gas to be stored
+      icp=condensable_choice(jv)
+      !
+      !        Calculate ratio of gas phase to aerosol component molar masses
+      s0g_to_gc=mm_gas(jv)/mm(icp)
+      !
+      mask(:)=(s0g(:,jv) > 0.0)
+      !
+      WHERE (mask(:))
         !
-        !        Set index of cpt into which condensable gas to be stored
-        icp=condensable_choice(jv)
+        !         GC is gas phase molecular concentration of condensables
+        !         but molecules refer to molar mass of aerosol cpt
+        gc(:,jv)=s0g_to_gc*s0g(:,jv)*aird(:)/sm(:)
         !
-        !        Calculate ratio of gas phase to aerosol component molar masses
-        s0g_to_gc=mm_gas(jv)/mm(icp)
+      END WHERE
+      !
+      WHERE (.NOT. mask(:))
         !
-        mask(:)=(s0g(:,jv) > 0.0)
+        gc(:,jv)=0.0
         !
-        WHERE (mask(:))
-          !
-          !         GC is gas phase molecular concentration of condensables
-          !         but molecules refer to molar mass of aerosol cpt
-          gc(:,jv)=s0g_to_gc*s0g(:,jv)*aird(:)/sm(:)
-          !
-        END WHERE
-        !
-        WHERE (.NOT. mask(:))
-          !
-          gc(:,jv)=0.0
-          !
-        END WHERE
-        !
-        gcold(:,jv)=gc(:,jv)
-        !
-      END IF
-    END DO
-  END IF ! ichem == 1
+      END WHERE
+      !
+      gcold(:,jv)=gc(:,jv)
+      !
+    END IF
+  END DO
   !
   !      Split microphysics substep into NZTS subsubsteps to allow for
   !      competition between nucleation and condensation (and gas phase
@@ -866,14 +873,9 @@ DO imts=1,nmts
   !      Given that nitrate formation is via condensation, include new
   !      routines for coarse and fine mode nitrate production here
   !
-  IF (coag_on == 1) THEN
-    CALL ukca_calc_coag_kernel(nbox,kii_arr,kij_arr,                           &
-     drydp,dvol,wetdp,wvol,rhopar,mfpa,dvisc,t,                                &
-     coag_on,icoag)
-  ELSE
-    kii_arr(:,:) = 0.0
-    kij_arr(:,:,:) = 0.0
-  END IF
+  CALL ukca_calc_coag_kernel(nbox,kii_arr,kij_arr,                             &
+   drydp,dvol,wetdp,wvol,rhopar,mfpa,dvisc,t,                                  &
+   coag_on,icoag)
   !
   DO izts=1,nzts
     !
@@ -952,8 +954,8 @@ DO imts=1,nmts
       !
       !        Do nitrate chemistry - split into fine and coarse production
       IF (fine_no3_prod_on == 1) THEN
-        CALL ukca_fine_no3(nbox,nadvg,nbudaer,hno3_uptake_coeff,dtz,rhoa,aird, &
-                           wetdp,RH_clr,t,sm,mfpa,nd,md,mdt,s0g,bud_aer_mas)
+        CALL ukca_fine_no3(nbox,nadvg,nbudaer,dtz,rhoa,aird,wetdp,RH_clr,t,sm, &
+                           mfpa,nd,md,mdt,s0g,bud_aer_mas)
         !
         IF (checkmd_nd == 1) THEN
           process='Done fine nitrate production'
@@ -1101,7 +1103,7 @@ DO imts=1,nmts
       CALL ukca_coagwithnucl(nbox,nchemg,nbudaer,nd,md,mdt,delgc_nucl,dtz,     &
                              ageterm2,intraoff,interoff,                       &
                              bud_aer_mas,kii_arr,kij_arr,                      &
-                             iextra_checks)
+                             iagecoagnucl67,iextra_checks)
 
       IF (checkmd_nd == 1) THEN
         process='Done combined coag./nucleation'
@@ -1129,7 +1131,7 @@ DO imts=1,nmts
     !
     !       Apply ageing -- transfer ND,MD from insol. to sol. modes
     CALL ukca_ageing(nbox, nchemg, nbudaer, nd, md, mdt, ageterm1, ageterm2,   &
-                     wetdp, bud_aer_mas)
+                     wetdp, bud_aer_mas, iagecoagnucl67)
     !
     IF (checkmd_nd == 1) THEN
       process='Done ageing of insoluble modes'

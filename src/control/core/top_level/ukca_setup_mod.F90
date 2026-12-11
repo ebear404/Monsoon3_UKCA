@@ -75,13 +75,11 @@ SUBROUTINE ukca_setup(error_code,                                              &
                       i_ukca_chem_version,                                     &
                       nrsteps,                                                 &
                       chem_timestep,                                           &
-                      i_chem_timestep_halvings,                                &
                       dts0,                                                    &
                       nit,                                                     &
                       i_ukca_quasinewton_start,                                &
                       i_ukca_quasinewton_end,                                  &
                       ukca_chem_seg_size,                                      &
-                      ukca_chem_full_chunk_size,                               &
                       nlev_above_trop_o3_env,                                  &
                       nlev_ch4_stratloss,                                      &
                       i_ukca_topboundary,                                      &
@@ -90,7 +88,6 @@ SUBROUTINE ukca_setup(error_code,                                              &
                       i_ukca_dms_flux,                                         &
                       i_ukca_light_param,                                      &
                       i_strat_lbc_source,                                      &
-                      i_primss_method,                                         &
                       env_log_step,                                            &
                       i_mode_nzts,                                             &
                       ukca_mode_seg_size,                                      &
@@ -100,45 +97,25 @@ SUBROUTINE ukca_setup(error_code,                                              &
                       i_ukca_activation_scheme,                                &
                       i_ukca_nwbins,                                           &
                       i_ukca_tune_bc,                                          &
-                      i_photol_scheme,                                         &
-                      i_photol_scheme_off,                                     &
-                      i_photol_scheme_strat_only,                              &
-                      i_photol_scheme_2d,                                      &
-                      i_photol_scheme_fastjx,                                  &
                       dzsoil_layer1,                                           &
                       timestep,                                                &
                       max_ageair_reset_height,                                 &
                       max_z_for_offline_chem,                                  &
                       soa_yield_scaling_mt,                                    &
                       soa_yield_scaling_isop,                                  &
-                      dry_depvel_so2_scaling,                                  &
                       fastjx_prescutoff,                                       &
                       mode_parfrac,                                            &
                       seadms_ems_scaling,                                      &
                       sea_salt_ems_scaling,                                    &
                       marine_pom_ems_scaling,                                  &
                       lightnox_scale_fac,                                      &
-                      anth_so2_ems_scaling,                                    &
                       mode_activation_dryr,                                    &
-                      dry_depvel_acc_scaling,                                  &
-                      acc_cor_scav_scaling,                                    &
                       mode_incld_so2_rfrac,                                    &
                       biom_aer_ems_scaling,                                    &
-                      hno3_uptake_coeff,                                       &
                       ph_fit_coeff_a,                                          &
                       ph_fit_coeff_b,                                          &
                       ph_fit_intercept,                                        &
                       sigwmin,                                                 &
-                      sigma_updraught_scaling,                                 &
-                      solinsol_hygro_ratio,                                    &
-                      const_rmol,                                              &
-                      const_tfs,                                               &
-                      const_rho_water,                                         &
-                      const_rhosea,                                            &
-                      const_lc,                                                &
-                      const_avogadro,                                          &
-                      const_boltzmann,                                         &
-                      const_rho_so4,                                           &
                       l_cal360,                                                &
                       l_ukca_chem_aero,                                        &
                       l_ukca_mode,                                             &
@@ -151,7 +128,6 @@ SUBROUTINE ukca_setup(error_code,                                              &
                       l_ukca_emissions_off,                                    &
                       l_ukca_drydep_off,                                       &
                       l_ukca_wetdep_off,                                       &
-                      l_ukca_scale_ppe,                                        &
                       l_ukca_asad_columns,                                     &
                       l_ukca_asad_full,                                        &
                       l_ukca_debug_asad,                                       &
@@ -201,7 +177,6 @@ SUBROUTINE ukca_setup(error_code,                                              &
                       l_use_classic_seasalt,                                   &
                       l_use_gridbox_volume,                                    &
                       l_use_gridbox_mass,                                      &
-                      l_environ_rel_humid,                                     &
                       l_environ_z_top,                                         &
                       l_fix_ukca_cloud_frac,                                   &
                       l_fix_improve_drydep,                                    &
@@ -209,14 +184,13 @@ SUBROUTINE ukca_setup(error_code,                                              &
                       l_fix_ukca_h2dd_x,                                       &
                       l_fix_ukca_offox_h2o_fac,                                &
                       l_fix_ukca_h2so4_ystore,                                 &
-                      l_fix_ukca_n2o5_h2o,                                     &
                       l_mode_bhn_on,                                           &
                       l_mode_bln_on,                                           &
                       l_ddepaer,                                               &
-                      l_aero_rainout,                                          &
+                      l_rainout,                                               &
                       l_cv_rainout,                                            &
                       l_impc_scav,                                             &
-                      l_dust_mp_slinn_impc_scav,                               &
+                      l_dust_slinn_impc_scav,                                  &
                       l_ukca_primss,                                           &
                       l_ukca_primsu,                                           &
                       l_ukca_primdu,                                           &
@@ -231,8 +205,6 @@ SUBROUTINE ukca_setup(error_code,                                              &
                       l_no3_prod_in_aero_step,                                 &
                       l_ukca_scale_sea_salt_ems,                               &
                       l_ukca_scale_marine_pom_ems,                             &
-                      l_ukca_mp_fragment,                                      &
-                      l_ukca_mp_fibre,                                         &
                       l_ukca_radaer,                                           &
                       l_ntpreq_n_activ_sum,                                    &
                       l_ntpreq_dryd_nuc_sol,                                   &
@@ -241,17 +213,15 @@ SUBROUTINE ukca_setup(error_code,                                              &
                       l_fix_ukca_impscav,                                      &
                       l_fix_nacl_density,                                      &
                       l_improve_aero_drydep,                                   &
-                      l_fix_ukca_water_content,                                &
                       l_fix_ukca_activate_pdf,                                 &
                       l_fix_ukca_activate_vert_rep,                            &
                       l_bug_repro_tke_index,                                   &
-                      l_dust_mp_ageing,                                        &
-                      l_fix_ukca_hygroscopicities,                             &
-                      l_skip_const_setup,                                      &
                       proc_bl_tracer_mix,                                      &
                       proc_calc_ozonecol,                                      &
                       proc_diag2d_copy_out,                                    &
                       proc_diag3d_copy_out,                                    &
+                      l_fix_ukca_hygroscopicities,                             &
+                      l_fix_ukca_water_content,                                &
                       error_message, error_routine)
 
 ! ----------------------------------------------------------------------
@@ -266,16 +236,9 @@ SUBROUTINE ukca_setup(error_code,                                              &
 !
 ! Method:
 !
-!  1. Set up UKCA's configurable constants to their default values or
-!     values provided by keyword arguments with the prefix 'const_'.
-!     This step should be skipped if constants have been set up by a previous
-!     API call to 'ukca_constants_setup'. Keyword argument 'l_skip_const_setup'
-!     sholuld be set to .TRUE. for this.
-!  2. Copy the configuration variables provided as keyword arguments into
+!  1. Copy the configuration variables provided as keyword arguments into
 !     component variables with matching names in the UKCA (non-GLOMAP)
 !     and/or GLOMAP configuration specification structures.
-!     For keyword argument with the prefix 'proc_', set the appropriate
-!     UKCA procedure pointer to access the given callback procedure.
 !     For certain variables, default values are set here for use if input
 !     values are not provided.
 !     ------------------------------------------------------------------
@@ -293,23 +256,26 @@ SUBROUTINE ukca_setup(error_code,                                              &
 !     with uses that are not specifically associated with particular
 !     schemes or other options that determine whether they are in use.
 !     ------------------------------------------------------------------
-!  3. Check UKCA logicals are consistent and set internal UKCA values
+!  2. Check UKCA logicals are consistent and set internal UKCA values
 !     based on the configuration data provided.
-!  4. Initialise chemistry definition arrays.
-!  5. Set up lists of tracer and NTP species required for the selected
+!  3. Initialise chemistry definition arrays.
+!  4. Set up lists of tracer and NTP species required for the selected
 !     chemical scheme.
-!  6. Set up structure holding details of all NTPs required for the
+!  5. Set up structure holding details of all NTPs required for the
 !     selected UKCA configuration.
-!  7. Set up lists of emitted species.
-!  8. Set up lists of environmental driver fields required.
-!  9. Clear environmental field data to ensure it is properly
+!  6. Set up lists of emitted species.
+!  7. Set up lists of environmental driver fields required.
+!  8. Clear environmental field data to ensure it is properly
 !     initialised for subsequent set up via ukca_set_environment calls.
-! 10. Initialise master diagnostics list and determine availability of
+!  9. Initialise master diagnostics list and determine availability of
 !     each diagnostic given the configuration.
+!
 ! ----------------------------------------------------------------------
 
 USE ukca_config_specification_mod, ONLY: init_ukca_configuration,              &
     copy_config_vector, ukca_config, glomap_config,                            &
+    i_error_method_abort, i_error_method_return,                               &
+    i_error_method_warn_and_return,                                            &
     i_ukca_chem_off, i_ukca_chem_trop, i_ukca_chem_raq,                        &
     i_ukca_chem_offline_be, i_ukca_chem_tropisop, i_ukca_chem_strattrop,       &
     i_ukca_chem_strat, i_ukca_chem_offline, i_ukca_chem_cristrat,              &
@@ -322,9 +288,6 @@ USE ukca_config_specification_mod, ONLY: init_ukca_configuration,              &
     template_proc_calc_ozonecol, calc_ozonecol,                                &
     template_proc_diag2d_copy_out, diag2d_copy_out,                            &
     template_proc_diag3d_copy_out, diag3d_copy_out
-
-USE ukca_config_constants_mod, ONLY: l_ukca_constants_available
-USE ukca_constants_setup_mod, ONLY: ukca_constants_setup
 
 USE ukca_um_legacy_mod, ONLY: l_dust, l_twobin_dust, l_um_infrastructure
 
@@ -340,10 +303,7 @@ USE ukca_tracers_mod, ONLY: init_tracer_req
 USE ukca_environment_req_mod, ONLY: init_environment_req
 USE ukca_environment_mod, ONLY: clear_environment_fields
 USE ukca_diagnostics_init_mod, ONLY: init_diagnostics
-USE ukca_error_mod, ONLY: maxlen_message, maxlen_procname,                     &
-                          errcode_ukca_uninit, errcode_value_missing,          &
-                          i_error_method_abort, i_error_method_return,         &
-                          i_error_method_warn_and_return
+USE ukca_error_mod, ONLY: maxlen_message, maxlen_procname
 
 USE parkind1,               ONLY: jpim, jprb      ! DrHook
 USE yomhook,                ONLY: lhook, dr_hook  ! DrHook
@@ -358,13 +318,6 @@ IMPLICIT NONE
 ! descriptions (see 'ukca_config_specification_mod').
 ! Order of arguments within each type group should match 'ukca_config_spec_type'
 ! & 'glomap_config_spec_type' order.
-
-! Additional optional arguments with the prefix 'const_' are used to override
-! values of configurable constants defined in 'ukca_config_constants_mod'.
-
-! Additional optional arguments with the prefix 'proc_' are used to supply
-! parent call back routines complying with templates defined in
-! 'ukca_config_specifcation_mod'.
 
 ! WARNING: keyword argument names are part of the UKCA API and any changes to
 ! existing names may affect backwards compatibility. To avoid this, new names
@@ -409,13 +362,11 @@ INTEGER, OPTIONAL, INTENT(IN) :: i_error_method
 INTEGER, OPTIONAL, INTENT(IN) :: i_ukca_chem_version
 INTEGER, OPTIONAL, INTENT(IN) :: nrsteps
 INTEGER, OPTIONAL, INTENT(IN) :: chem_timestep
-INTEGER, OPTIONAL, INTENT(IN) :: i_chem_timestep_halvings
 INTEGER, OPTIONAL, INTENT(IN) :: dts0
 INTEGER, OPTIONAL, INTENT(IN) :: nit
 INTEGER, OPTIONAL, INTENT(IN) :: i_ukca_quasinewton_start
 INTEGER, OPTIONAL, INTENT(IN) :: i_ukca_quasinewton_end
 INTEGER, OPTIONAL, INTENT(IN) :: ukca_chem_seg_size
-INTEGER, OPTIONAL, INTENT(IN) :: ukca_chem_full_chunk_size(3)
 INTEGER, OPTIONAL, INTENT(IN) :: nlev_above_trop_o3_env
 INTEGER, OPTIONAL, INTENT(IN) :: nlev_ch4_stratloss
 INTEGER, OPTIONAL, INTENT(IN) :: i_ukca_topboundary
@@ -433,12 +384,6 @@ INTEGER, OPTIONAL, INTENT(IN) :: i_mode_nucscav
 INTEGER, OPTIONAL, INTENT(IN) :: i_ukca_activation_scheme
 INTEGER, OPTIONAL, INTENT(IN) :: i_ukca_nwbins
 INTEGER, OPTIONAL, INTENT(IN) :: i_ukca_tune_bc
-INTEGER, OPTIONAL, INTENT(IN) :: i_primss_method
-INTEGER, OPTIONAL, INTENT(IN) :: i_photol_scheme
-INTEGER, OPTIONAL, INTENT(IN) :: i_photol_scheme_off
-INTEGER, OPTIONAL, INTENT(IN) :: i_photol_scheme_strat_only
-INTEGER, OPTIONAL, INTENT(IN) :: i_photol_scheme_2d
-INTEGER, OPTIONAL, INTENT(IN) :: i_photol_scheme_fastjx
 
 REAL, OPTIONAL, INTENT(IN) :: dzsoil_layer1
 REAL, OPTIONAL, INTENT(IN) :: timestep
@@ -450,30 +395,15 @@ REAL, OPTIONAL, INTENT(IN) :: seadms_ems_scaling
 REAL, OPTIONAL, INTENT(IN) :: sea_salt_ems_scaling
 REAL, OPTIONAL, INTENT(IN) :: marine_pom_ems_scaling
 REAL, OPTIONAL, INTENT(IN) :: lightnox_scale_fac
-REAL, OPTIONAL, INTENT(IN) :: anth_so2_ems_scaling
 REAL, OPTIONAL, INTENT(IN) :: soa_yield_scaling_mt
 REAL, OPTIONAL, INTENT(IN) :: soa_yield_scaling_isop
-REAL, OPTIONAL, INTENT(IN) :: dry_depvel_so2_scaling
 REAL, OPTIONAL, INTENT(IN) :: mode_activation_dryr
-REAL, OPTIONAL, INTENT(IN) :: dry_depvel_acc_scaling
-REAL, OPTIONAL, INTENT(IN) :: acc_cor_scav_scaling
 REAL, OPTIONAL, INTENT(IN) :: mode_incld_so2_rfrac
 REAL, OPTIONAL, INTENT(IN) :: biom_aer_ems_scaling
 REAL, OPTIONAL, INTENT(IN) :: ph_fit_coeff_a
 REAL, OPTIONAL, INTENT(IN) :: ph_fit_coeff_b
 REAL, OPTIONAL, INTENT(IN) :: ph_fit_intercept
 REAL, OPTIONAL, INTENT(IN) :: sigwmin
-REAL, OPTIONAL, INTENT(IN) :: hno3_uptake_coeff
-REAL, OPTIONAL, INTENT(IN) :: sigma_updraught_scaling
-REAL, OPTIONAL, INTENT(IN) :: solinsol_hygro_ratio(4)
-REAL, OPTIONAL, INTENT(IN) :: const_rmol
-REAL, OPTIONAL, INTENT(IN) :: const_tfs
-REAL, OPTIONAL, INTENT(IN) :: const_rho_water
-REAL, OPTIONAL, INTENT(IN) :: const_rhosea
-REAL, OPTIONAL, INTENT(IN) :: const_lc
-REAL, OPTIONAL, INTENT(IN) :: const_avogadro
-REAL, OPTIONAL, INTENT(IN) :: const_boltzmann
-REAL, OPTIONAL, INTENT(IN) :: const_rho_so4
 
 LOGICAL, OPTIONAL, INTENT(IN) :: l_cal360
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_chem_aero
@@ -487,7 +417,6 @@ LOGICAL, OPTIONAL, INTENT(IN) :: l_timer
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_emissions_off
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_drydep_off
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_wetdep_off
-LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_scale_ppe
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_asad_columns
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_asad_full
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_debug_asad
@@ -537,7 +466,6 @@ LOGICAL, OPTIONAL, INTENT(IN) :: l_use_classic_biogenic
 LOGICAL, OPTIONAL, INTENT(IN) :: l_use_classic_seasalt
 LOGICAL, OPTIONAL, INTENT(IN) :: l_use_gridbox_volume
 LOGICAL, OPTIONAL, INTENT(IN) :: l_use_gridbox_mass
-LOGICAL, OPTIONAL, INTENT(IN) :: l_environ_rel_humid
 LOGICAL, OPTIONAL, INTENT(IN) :: l_environ_z_top
 LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_ukca_cloud_frac
 LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_improve_drydep
@@ -545,14 +473,13 @@ LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_drydep_so2_water
 LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_ukca_h2dd_x
 LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_ukca_offox_h2o_fac
 LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_ukca_h2so4_ystore
-LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_ukca_n2o5_h2o
 LOGICAL, OPTIONAL, INTENT(IN) :: l_mode_bhn_on
 LOGICAL, OPTIONAL, INTENT(IN) :: l_mode_bln_on
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ddepaer
-LOGICAL, OPTIONAL, INTENT(IN) :: l_aero_rainout
+LOGICAL, OPTIONAL, INTENT(IN) :: l_rainout
 LOGICAL, OPTIONAL, INTENT(IN) :: l_cv_rainout
 LOGICAL, OPTIONAL, INTENT(IN) :: l_impc_scav
-LOGICAL, OPTIONAL, INTENT(IN) :: l_dust_mp_slinn_impc_scav
+LOGICAL, OPTIONAL, INTENT(IN) :: l_dust_slinn_impc_scav
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_primss
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_primsu
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_primdu
@@ -567,8 +494,6 @@ LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_coarse_no3_prod
 LOGICAL, OPTIONAL, INTENT(IN) :: l_no3_prod_in_aero_step
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_scale_sea_salt_ems
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_scale_marine_pom_ems
-LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_mp_fragment
-LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_mp_fibre
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ukca_radaer
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ntpreq_n_activ_sum
 LOGICAL, OPTIONAL, INTENT(IN) :: l_ntpreq_dryd_nuc_sol
@@ -577,15 +502,11 @@ LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_neg_pvol_wat
 LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_ukca_impscav
 LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_nacl_density
 LOGICAL, OPTIONAL, INTENT(IN) :: l_improve_aero_drydep
-LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_ukca_water_content
 LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_ukca_activate_pdf
 LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_ukca_activate_vert_rep
 LOGICAL, OPTIONAL, INTENT(IN) :: l_bug_repro_tke_index
 LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_ukca_hygroscopicities
-LOGICAL, OPTIONAL, INTENT(IN) :: l_dust_mp_ageing
-
-! Control argument for skipping set up of constants if already done
-LOGICAL, OPTIONAL, INTENT(IN) :: l_skip_const_setup
+LOGICAL, OPTIONAL, INTENT(IN) :: l_fix_ukca_water_content
 
 PROCEDURE(template_proc_bl_tracer_mix), OPTIONAL :: proc_bl_tracer_mix
 PROCEDURE(template_proc_calc_ozonecol), OPTIONAL :: proc_calc_ozonecol
@@ -598,15 +519,13 @@ CHARACTER(LEN=maxlen_procname), OPTIONAL, INTENT(OUT) :: error_routine
 ! Local variables
 
 INTEGER, POINTER :: error_code_ptr ! Pointer for selecting error code variable
+                                   ! (currently for 'init_diagnostics' only)
 INTEGER :: i                       ! loop counter
 
-LOGICAL :: l_setup_constants       ! True if constants need setting up here
 LOGICAL :: l_be_scheme_selected    ! True if B-E solver required for chemistry
 LOGICAL :: l_nr_scheme_selected    ! True if N-R solver required for chemistry
 LOGICAL :: l_strat_scheme_selected ! True if a Stratospheric scheme is
                                    ! selected for chemistry
-
-REAL :: sum_solinsol_hygro_ratio   ! Sum of solinsol hygroscopicity ratios (=1)
 
 INTEGER (KIND=jpim), PARAMETER :: zhook_in  = 0  ! DrHook tracing entry
 INTEGER (KIND=jpim), PARAMETER :: zhook_out = 1  ! DrHook tracing exit
@@ -618,57 +537,13 @@ CHARACTER(LEN=*), PARAMETER :: RoutineName='UKCA_SETUP'
 
 IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName, zhook_in, zhook_handle)
 
-! Use parent supplied argument for return code. Note that this argument is
-! redundant if UKCA is configured to abort on error and may be made optional
-! in future, being replaced by an internal error code variable when absent.
-error_code_ptr => error_code
-
 ! Set defaults for output arguments
-error_code_ptr = 0
+error_code = 0
 IF (PRESENT(error_message)) error_message = ''
 IF (PRESENT(error_routine)) error_routine = ''
 
-! Set all configurable constants to defaults or values provided
-! if not asked to skip this step
-
-IF (PRESENT(l_skip_const_setup)) THEN
-  l_setup_constants = .NOT. l_skip_const_setup
-ELSE
-  l_setup_constants = .TRUE.
-END IF
-
-IF (l_setup_constants) THEN
-
-  CALL ukca_constants_setup(error_code_ptr,                                    &
-                            const_rmol=const_rmol,                             &
-                            const_tfs=const_tfs,                               &
-                            const_rho_water=const_rho_water,                   &
-                            const_rhosea=const_rhosea,                         &
-                            const_lc=const_lc,                                 &
-                            const_avogadro=const_avogadro,                     &
-                            const_boltzmann=const_boltzmann,                   &
-                            const_rho_so4=const_rho_so4,                       &
-                            error_message=error_message,                       &
-                            error_routine=error_routine)
-
-ELSE
-
-  ! Asked to skip, so check that constants have been set up previously
-  IF (.NOT. l_ukca_constants_available) THEN
-    error_code_ptr = errcode_ukca_uninit
-    IF (PRESENT(error_message))                                                &
-      error_message = 'Configurable UKCA constants have not been set up'
-    IF (PRESENT(error_routine)) error_routine = RoutineName
-  END IF
-
-END IF
-
-IF (error_code_ptr > 0) THEN
-  IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)
-  RETURN
-END IF
-
 ! Set all configuration data to default values
+
 CALL init_ukca_configuration()
 
 ! Collate input data specifying the UKCA configuration
@@ -702,7 +577,6 @@ IF (PRESENT(l_blankout_invalid_diags))                                         &
 IF (PRESENT(l_enable_diag_um)) ukca_config%l_enable_diag_um = l_enable_diag_um
 IF (PRESENT(l_ukca_persist_off))                                               &
   ukca_config%l_ukca_persist_off = l_ukca_persist_off
-IF (PRESENT(l_ukca_mode)) ukca_config%l_ukca_mode = l_ukca_mode
 IF (PRESENT(l_timer)) ukca_config%l_timer = l_timer
 IF (PRESENT(i_error_method))                                                   &
   ukca_config%i_error_method = i_error_method
@@ -712,6 +586,7 @@ IF (ukca_config%i_ukca_chem /= i_ukca_chem_off) THEN
   ukca_config%bl_levels = 1
 
   IF (PRESENT(bl_levels)) ukca_config%bl_levels = bl_levels
+  IF (PRESENT(l_ukca_mode)) ukca_config%l_ukca_mode = l_ukca_mode
 
   IF (ukca_config%i_ukca_chem == i_ukca_chem_offline .OR.                      &
       ukca_config%i_ukca_chem == i_ukca_chem_offline_be) THEN
@@ -737,9 +612,6 @@ IF (ukca_config%i_ukca_chem /= i_ukca_chem_off) THEN
     ukca_config%l_ukca_wetdep_off = l_ukca_wetdep_off
 
 END IF
-
-! PPE scalings
-IF (PRESENT(l_ukca_scale_ppe)) ukca_config%l_ukca_scale_ppe = l_ukca_scale_ppe
 
 ! Age-of-air configuration
 
@@ -823,10 +695,6 @@ IF (ukca_config%i_ukca_chem /= i_ukca_chem_off) THEN
         ukca_config%i_ukca_quasinewton_end = i_ukca_quasinewton_end
     END IF
 
-    ukca_config%i_chem_timestep_halvings = 0
-    IF (PRESENT(i_chem_timestep_halvings))                                     &
-      ukca_config%i_chem_timestep_halvings = i_chem_timestep_halvings
-
   END IF
 
   ! Column-based run configuration
@@ -838,14 +706,6 @@ IF (ukca_config%i_ukca_chem /= i_ukca_chem_off) THEN
     IF (PRESENT(ukca_chem_seg_size))                                           &
       ukca_config%ukca_chem_seg_size = ukca_chem_seg_size
 
-  END IF
-
-  ! Full-domain-based run configuration
-  IF (ukca_config%l_ukca_asad_full) THEN
-    ukca_config%ukca_chem_full_chunk_size(:) = [-1, -1, -1]
-    IF (PRESENT(ukca_chem_full_chunk_size)) THEN
-      ukca_config%ukca_chem_full_chunk_size(:) = ukca_chem_full_chunk_size(:)
-    END IF
   END IF
 
   ! Configuration specific to explicit B-E Offline Oxidants scheme
@@ -961,11 +821,6 @@ IF (ukca_config%i_ukca_chem /= i_ukca_chem_off) THEN
         ukca_config%soa_yield_scaling_isop = soa_yield_scaling_isop
     END IF
 
-  END IF
-
-  IF (ukca_config%l_ukca_scale_ppe) THEN
-    IF (PRESENT(dry_depvel_so2_scaling))                                       &
-      ukca_config%dry_depvel_so2_scaling = dry_depvel_so2_scaling
   END IF
 
   ! -- Chemistry - Heterogeneous chemistry --
@@ -1096,11 +951,6 @@ IF (ukca_config%i_ukca_chem /= i_ukca_chem_off .AND.                           &
   IF (.NOT. ukca_config%l_suppress_ems .AND. PRESENT(nlev_ent_tr_mix))         &
     ukca_config%nlev_ent_tr_mix = nlev_ent_tr_mix
 
-  IF (ukca_config%l_ukca_scale_ppe) THEN
-    IF (PRESENT(anth_so2_ems_scaling))                                         &
-      ukca_config%anth_so2_ems_scaling = anth_so2_ems_scaling
-  END IF
-
 END IF
 
 ! -- UKCA feedback configuration options -------------------------------
@@ -1172,9 +1022,6 @@ IF (ukca_config%i_ukca_chem /= i_ukca_chem_off) THEN
        ukca_config%l_use_gridbox_mass = l_use_gridbox_mass
   END IF
 
-  IF (PRESENT(l_environ_rel_humid))                                            &
-    ukca_config%l_environ_rel_humid = l_environ_rel_humid
-
 END IF
 
 IF (PRESENT(l_environ_z_top))                                                  &
@@ -1206,8 +1053,7 @@ IF (ukca_config%i_ukca_chem /= i_ukca_chem_off) THEN
 
   ukca_config%l_fix_ukca_cloud_frac = .TRUE.
 
-  ! Removing this fix is not applicable when building without UM infrastructure
-  IF (PRESENT(l_fix_ukca_cloud_frac) .AND. l_um_infrastructure)                &
+  IF (PRESENT(l_fix_ukca_cloud_frac))                                          &
     ukca_config%l_fix_ukca_cloud_frac = l_fix_ukca_cloud_frac
 
 END IF
@@ -1248,448 +1094,230 @@ IF (ukca_config%l_ukca_mode .AND. l_nr_scheme_selected) THEN
     ukca_config%l_fix_ukca_h2so4_ystore = l_fix_ukca_h2so4_ystore
 END IF
 
-IF (ukca_config%i_ukca_chem == i_ukca_chem_strattrop .OR.                      &
-    ukca_config%i_ukca_chem == i_ukca_chem_cristrat) THEN
-  ukca_config%l_fix_ukca_n2o5_h2o = .TRUE.
-  IF (PRESENT(l_fix_ukca_n2o5_h2o))                                            &
-    ukca_config%l_fix_ukca_n2o5_h2o = l_fix_ukca_n2o5_h2o
-END IF
+! -- GLOMAP-mode configuration ----------------------------------------
 
-! Settings for managing photolysis environmental driver
-! requirements on behalf of external UKCA Photolysis code
+IF (ukca_config%l_ukca_mode) THEN
 
-IF (ukca_config%i_ukca_chem /= i_ukca_chem_off) THEN
+  ! -- General GLOMAP configuration options ---------------------------
 
-  ukca_config%i_photol_scheme = 0
-  ukca_config%i_photol_scheme_off = 0
+  glomap_config%ukca_mode_seg_size = ukca_config%row_length * ukca_config%rows
+  glomap_config%l_mode_bhn_on = .TRUE.
 
-  IF (PRESENT(i_photol_scheme)) THEN
+  IF (PRESENT(i_mode_nzts)) glomap_config%i_mode_nzts = i_mode_nzts
+  IF (PRESENT(ukca_mode_seg_size))                                             &
+    glomap_config%ukca_mode_seg_size = ukca_mode_seg_size
+  IF (PRESENT(i_mode_setup)) glomap_config%i_mode_setup = i_mode_setup
+  IF (PRESENT(l_mode_bhn_on)) glomap_config%l_mode_bhn_on = l_mode_bhn_on
+  IF (PRESENT(mode_activation_dryr))                                           &
+    glomap_config%mode_activation_dryr = mode_activation_dryr
 
-    ukca_config%i_photol_scheme = i_photol_scheme
+  ! -- GLOMAP deposition configuration options --
 
-    IF (PRESENT(i_photol_scheme_off)) THEN
-      ukca_config%i_photol_scheme_off = i_photol_scheme_off
-    ELSE
-      error_code_ptr = errcode_value_missing
+  ! Dry deposition
+
+  IF (.NOT. (ukca_config%l_ukca_drydep_off)) THEN
+
+    glomap_config%l_ddepaer = .TRUE.
+
+    IF (PRESENT(l_ddepaer)) glomap_config%l_ddepaer = l_ddepaer
+
+  END IF
+
+  ! Wet deposition
+
+  ! Fraction of in-cloud oxidised SO2 removed by precip. is zero by default
+  ! and is always zero if wet deposition is off. Note that a value of 0.25
+  ! is recommended.
+  glomap_config%mode_incld_so2_rfrac = 0.0
+
+  IF (.NOT. (ukca_config%l_ukca_wetdep_off)) THEN
+
+    glomap_config%l_rainout = .TRUE.
+    glomap_config%l_impc_scav = .TRUE.
+
+    IF (PRESENT(mode_incld_so2_rfrac))                                         &
+      glomap_config%mode_incld_so2_rfrac = mode_incld_so2_rfrac
+    IF (PRESENT(l_rainout)) glomap_config%l_rainout = l_rainout
+    IF (PRESENT(l_impc_scav)) glomap_config%l_impc_scav = l_impc_scav
+
+    ! Nucleation scavenging options
+    IF (glomap_config%l_rainout) THEN
+
+      glomap_config%i_mode_nucscav = 3
+      glomap_config%l_cv_rainout = .TRUE.
+
+      IF (PRESENT(l_cv_rainout)) glomap_config%l_cv_rainout = l_cv_rainout
+      IF (PRESENT(i_mode_nucscav))                                             &
+        glomap_config%i_mode_nucscav = i_mode_nucscav
+
     END IF
 
-    IF (PRESENT(i_photol_scheme_strat_only)) THEN
-      ukca_config%i_photol_scheme_strat_only = i_photol_scheme_strat_only
-    ELSE
-      error_code_ptr = errcode_value_missing
-    END IF
+    ! Impaction scavenging options
+    IF (glomap_config%l_impc_scav) THEN
 
-    IF (PRESENT(i_photol_scheme_2d)) THEN
-      ukca_config%i_photol_scheme_2d = i_photol_scheme_2d
-    ELSE
-      error_code_ptr = errcode_value_missing
-    END IF
+      glomap_config%l_dust_slinn_impc_scav = .TRUE.
 
-    IF (PRESENT(i_photol_scheme_fastjx)) THEN
-      ukca_config%i_photol_scheme_fastjx = i_photol_scheme_fastjx
-    ELSE
-      error_code_ptr = errcode_value_missing
-    END IF
+      IF (PRESENT(l_dust_slinn_impc_scav))                                     &
+        glomap_config%l_dust_slinn_impc_scav = l_dust_slinn_impc_scav
 
-    IF (error_code_ptr > 0) THEN
-      IF (PRESENT(error_message))                                              &
-        error_message =                                                        &
-          'Missing one or more option codes for interpreting i_photol_scheme'
-      IF (PRESENT(error_routine)) error_routine = RoutineName
-      IF (lhook)                                                               &
-        CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)
-      RETURN
     END IF
 
   END IF
 
-END IF
+  ! Boundary layer nucleation options
 
-! -- GLOMAP-mode configuration ----------------------------------------
+  IF (glomap_config%l_mode_bhn_on) THEN
 
-IF (ukca_config%l_ukca_mode) THEN
-  IF (ukca_config%i_ukca_chem /= i_ukca_chem_off) THEN
+    glomap_config%l_mode_bln_on = .TRUE.
+    glomap_config%i_mode_bln_param_method = 1
 
-    ! -- General GLOMAP configuration options ---------------------------
+    IF (PRESENT(l_mode_bln_on)) glomap_config%l_mode_bln_on = l_mode_bln_on
+    IF (PRESENT(i_mode_bln_param_method))                                      &
+      glomap_config%i_mode_bln_param_method = i_mode_bln_param_method
 
-    glomap_config%ukca_mode_seg_size = ukca_config%row_length *                &
-                                       ukca_config%rows
-    glomap_config%l_mode_bhn_on = .TRUE.
+  END IF
 
-    IF (PRESENT(i_mode_nzts)) glomap_config%i_mode_nzts = i_mode_nzts
-    IF (PRESENT(ukca_mode_seg_size))                                           &
-      glomap_config%ukca_mode_seg_size = ukca_mode_seg_size
-    IF (PRESENT(i_mode_setup)) glomap_config%i_mode_setup = i_mode_setup
-    IF (PRESENT(l_mode_bhn_on)) glomap_config%l_mode_bhn_on = l_mode_bhn_on
-    IF (PRESENT(mode_activation_dryr))                                         &
-      glomap_config%mode_activation_dryr = mode_activation_dryr
-    IF (PRESENT(l_dust_mp_ageing))                                             &
-      glomap_config%l_dust_mp_ageing = l_dust_mp_ageing
+  ! -- GLOMAP emissions configuration options --------------------------
 
-    IF (ukca_config%l_ukca_scale_ppe) THEN
+  IF (.NOT. ukca_config%l_ukca_emissions_off) THEN
 
-      IF (PRESENT(dry_depvel_acc_scaling))                                     &
-        glomap_config%dry_depvel_acc_scaling = dry_depvel_acc_scaling
+    IF (PRESENT(l_ukca_primss)) glomap_config%l_ukca_primss = l_ukca_primss
+    IF (PRESENT(l_ukca_primsu)) glomap_config%l_ukca_primsu = l_ukca_primsu
+    IF (PRESENT(l_ukca_primdu)) glomap_config%l_ukca_primdu = l_ukca_primdu
+    IF (PRESENT(l_ukca_primbcoc))                                              &
+      glomap_config%l_ukca_primbcoc = l_ukca_primbcoc
 
-      IF (PRESENT(acc_cor_scav_scaling))                                       &
-        glomap_config%acc_cor_scav_scaling = acc_cor_scav_scaling
-
+    ! Carbonaceous emissions configuration
+    IF (glomap_config%l_ukca_primbcoc) THEN
+      IF (PRESENT(l_ukca_prim_moc))                                            &
+        glomap_config%l_ukca_prim_moc = l_ukca_prim_moc
+      IF (PRESENT(l_bcoc_bf)) glomap_config%l_bcoc_bf = l_bcoc_bf
+      IF (PRESENT(l_bcoc_bm)) glomap_config%l_bcoc_bm = l_bcoc_bm
+      IF (PRESENT(l_bcoc_ff)) glomap_config%l_bcoc_ff = l_bcoc_ff
+      IF (PRESENT(l_ukca_scale_biom_aer_ems))                                  &
+        glomap_config%l_ukca_scale_biom_aer_ems = l_ukca_scale_biom_aer_ems
     END IF
 
-    IF (PRESENT(solinsol_hygro_ratio))                                         &
-      glomap_config%solinsol_hygro_ratio(:) = solinsol_hygro_ratio(:)
-
-    ! -- GLOMAP deposition configuration options --
-
-    ! Dry deposition
-
-    IF (.NOT. (ukca_config%l_ukca_drydep_off)) THEN
-
-      glomap_config%l_ddepaer = .TRUE.
-
-      IF (PRESENT(l_ddepaer)) glomap_config%l_ddepaer = l_ddepaer
-
+    ! Sea salt scaling
+    IF (glomap_config%l_ukca_primss) THEN
+      IF (PRESENT(l_ukca_scale_sea_salt_ems))                                  &
+        glomap_config%l_ukca_scale_sea_salt_ems = l_ukca_scale_sea_salt_ems
+    END IF
+    ! Marine POM scaling
+    IF (glomap_config%l_ukca_prim_moc .AND.                                    &
+        glomap_config%l_ukca_primbcoc .AND.                                    &
+        glomap_config%l_ukca_primss) THEN
+      IF (PRESENT(l_ukca_scale_marine_pom_ems))                                &
+        glomap_config%l_ukca_scale_marine_pom_ems = l_ukca_scale_marine_pom_ems
     END IF
 
-    ! Wet deposition
-
-    ! Fraction of in-cloud oxidised SO2 removed by precip. is zero by default
-    ! and is always zero if wet deposition is off. Note that a value of 0.25
-    ! is recommended.
-    glomap_config%mode_incld_so2_rfrac = 0.0
-
-    IF (.NOT. (ukca_config%l_ukca_wetdep_off)) THEN
-
-      glomap_config%l_aero_rainout = .TRUE.
-      glomap_config%l_impc_scav = .TRUE.
-
-      IF (PRESENT(mode_incld_so2_rfrac))                                       &
-        glomap_config%mode_incld_so2_rfrac = mode_incld_so2_rfrac
-      IF (PRESENT(l_aero_rainout)) glomap_config%l_aero_rainout = l_aero_rainout
-      IF (PRESENT(l_impc_scav)) glomap_config%l_impc_scav = l_impc_scav
-
-      ! Nucleation scavenging options
-      glomap_config%i_mode_nucscav = 3
-      glomap_config%l_cv_rainout = .TRUE.
-
-      IF (PRESENT(l_cv_rainout)) glomap_config%l_cv_rainout = l_cv_rainout
-      IF (PRESENT(i_mode_nucscav)) glomap_config%i_mode_nucscav = i_mode_nucscav
-
-      ! Impaction scavenging options
-      IF (glomap_config%l_impc_scav) THEN
-
-        glomap_config%l_dust_mp_slinn_impc_scav = .TRUE.
-
-        IF (PRESENT(l_dust_mp_slinn_impc_scav))                                &
-          glomap_config%l_dust_mp_slinn_impc_scav = l_dust_mp_slinn_impc_scav
-
-      END IF
-
+    ! Scaling factor for biomass burning emissions
+    IF (glomap_config%l_ukca_scale_biom_aer_ems) THEN
+      IF (PRESENT(biom_aer_ems_scaling))                                       &
+        glomap_config%biom_aer_ems_scaling = biom_aer_ems_scaling
+    END IF
+    ! Scaling factor for sea-salt emissions
+    IF (glomap_config%l_ukca_scale_sea_salt_ems) THEN
+      IF (PRESENT(sea_salt_ems_scaling))                                       &
+        glomap_config%sea_salt_ems_scaling = sea_salt_ems_scaling
+    END IF
+    ! Scaling factor for POM emissions
+    IF (glomap_config%l_ukca_scale_marine_pom_ems) THEN
+      IF (PRESENT(marine_pom_ems_scaling))                                     &
+        glomap_config%marine_pom_ems_scaling = marine_pom_ems_scaling
     END IF
 
-    ! Boundary layer nucleation options
+  END IF
 
-    IF (glomap_config%l_mode_bhn_on) THEN
+  ! Nitrate emissions configuration
+  IF (PRESENT(l_ukca_fine_no3_prod))                                           &
+    glomap_config%l_ukca_fine_no3_prod = l_ukca_fine_no3_prod
+  IF (PRESENT(l_ukca_coarse_no3_prod))                                         &
+    glomap_config%l_ukca_coarse_no3_prod = l_ukca_coarse_no3_prod
+  IF (PRESENT(l_no3_prod_in_aero_step))                                        &
+    glomap_config%l_no3_prod_in_aero_step = l_no3_prod_in_aero_step
 
-      glomap_config%l_mode_bln_on = .TRUE.
-      glomap_config%i_mode_bln_param_method = 1
+  ! -- GLOMAP feedback configuration options ---------------------------
 
-      IF (PRESENT(l_mode_bln_on)) glomap_config%l_mode_bln_on = l_mode_bln_on
-      IF (PRESENT(i_mode_bln_param_method))                                    &
-        glomap_config%i_mode_bln_param_method = i_mode_bln_param_method
+  IF (PRESENT(l_ukca_radaer)) glomap_config%l_ukca_radaer = l_ukca_radaer
+  IF (glomap_config%l_ukca_radaer) THEN
+    IF (PRESENT(i_ukca_tune_bc)) glomap_config%i_ukca_tune_bc = i_ukca_tune_bc
+  END IF
 
-    END IF
-
-    ! -- GLOMAP emissions configuration options --------------------------
-
-    IF (.NOT. ukca_config%l_ukca_emissions_off) THEN
-
-      IF (PRESENT(l_ukca_primss)) glomap_config%l_ukca_primss = l_ukca_primss
-      IF (PRESENT(l_ukca_primsu)) glomap_config%l_ukca_primsu = l_ukca_primsu
-      IF (PRESENT(l_ukca_primdu)) glomap_config%l_ukca_primdu = l_ukca_primdu
-      IF (PRESENT(l_ukca_primbcoc))                                            &
-        glomap_config%l_ukca_primbcoc = l_ukca_primbcoc
-
-      ! Carbonaceous emissions configuration
-      IF (glomap_config%l_ukca_primbcoc) THEN
-        IF (PRESENT(l_ukca_prim_moc))                                          &
-          glomap_config%l_ukca_prim_moc = l_ukca_prim_moc
-        IF (PRESENT(l_bcoc_bf)) glomap_config%l_bcoc_bf = l_bcoc_bf
-        IF (PRESENT(l_bcoc_bm)) glomap_config%l_bcoc_bm = l_bcoc_bm
-        IF (PRESENT(l_bcoc_ff)) glomap_config%l_bcoc_ff = l_bcoc_ff
-        IF (PRESENT(l_ukca_scale_biom_aer_ems))                                &
-          glomap_config%l_ukca_scale_biom_aer_ems = l_ukca_scale_biom_aer_ems
-      END IF
-
-      ! Sea salt scaling
-      IF (glomap_config%l_ukca_primss) THEN
-        IF (PRESENT(l_ukca_scale_sea_salt_ems))                                &
-          glomap_config%l_ukca_scale_sea_salt_ems = l_ukca_scale_sea_salt_ems
-        IF (PRESENT(i_primss_method))                                          &
-          glomap_config%i_primss_method = i_primss_method
-      END IF
-      ! Marine POM scaling
-      IF (glomap_config%l_ukca_prim_moc .AND.                                  &
-          glomap_config%l_ukca_primbcoc .AND.                                  &
-          glomap_config%l_ukca_primss) THEN
-        IF (PRESENT(l_ukca_scale_marine_pom_ems))                              &
-          glomap_config%l_ukca_scale_marine_pom_ems =                          &
-          l_ukca_scale_marine_pom_ems
-      END IF
-
-      ! Scaling factor for biomass burning emissions
-      IF (glomap_config%l_ukca_scale_biom_aer_ems) THEN
-        IF (PRESENT(biom_aer_ems_scaling))                                     &
-          glomap_config%biom_aer_ems_scaling = biom_aer_ems_scaling
-      END IF
-      ! Scaling factor for sea-salt emissions
-      IF (glomap_config%l_ukca_scale_sea_salt_ems) THEN
-        IF (PRESENT(sea_salt_ems_scaling))                                     &
-          glomap_config%sea_salt_ems_scaling = sea_salt_ems_scaling
-      END IF
-      ! Scaling factor for POM emissions
-      IF (glomap_config%l_ukca_scale_marine_pom_ems) THEN
-        IF (PRESENT(marine_pom_ems_scaling))                                   &
-          glomap_config%marine_pom_ems_scaling = marine_pom_ems_scaling
-      END IF
-
-    END IF
-
-    ! Nitrate emissions configuration
-    IF (PRESENT(l_ukca_fine_no3_prod))                                         &
-      glomap_config%l_ukca_fine_no3_prod = l_ukca_fine_no3_prod
-    IF (PRESENT(l_ukca_coarse_no3_prod))                                       &
-      glomap_config%l_ukca_coarse_no3_prod = l_ukca_coarse_no3_prod
-    IF (PRESENT(l_no3_prod_in_aero_step))                                      &
-      glomap_config%l_no3_prod_in_aero_step = l_no3_prod_in_aero_step
-    IF (PRESENT(hno3_uptake_coeff))                                            &
-      glomap_config%hno3_uptake_coeff = hno3_uptake_coeff
-
-    ! Microplastic emissions configuration
-    IF (PRESENT(l_ukca_mp_fragment))                                           &
-       glomap_config%l_ukca_mp_fragment = l_ukca_mp_fragment
-    IF (PRESENT(l_ukca_mp_fibre))                                              &
-       glomap_config%l_ukca_mp_fibre = l_ukca_mp_fibre
-
-    ! -- GLOMAP feedback configuration options ---------------------------
-
-    IF (PRESENT(l_ukca_radaer)) glomap_config%l_ukca_radaer = l_ukca_radaer
-    IF (glomap_config%l_ukca_radaer) THEN
-      IF (PRESENT(i_ukca_tune_bc)) glomap_config%i_ukca_tune_bc =              &
-                                   i_ukca_tune_bc
-    END IF
-
-    glomap_config%i_ukca_activation_scheme = i_ukca_activation_off
-    IF (PRESENT(i_ukca_activation_scheme))                                     &
+  glomap_config%i_ukca_activation_scheme = i_ukca_activation_off
+  IF (PRESENT(i_ukca_activation_scheme))                                       &
     glomap_config%i_ukca_activation_scheme = i_ukca_activation_scheme
 
-    ! Activation scheme configuration
+  ! Activation scheme configuration
 
-    IF (glomap_config%i_ukca_activation_scheme /= i_ukca_activation_off) THEN
+  IF (glomap_config%i_ukca_activation_scheme /= i_ukca_activation_off) THEN
 
-      IF (PRESENT(l_ntpreq_n_activ_sum))                                       &
-        glomap_config%l_ntpreq_n_activ_sum = l_ntpreq_n_activ_sum
-      IF (PRESENT(l_ntpreq_dryd_nuc_sol))                                      &
-        glomap_config%l_ntpreq_dryd_nuc_sol = l_ntpreq_dryd_nuc_sol
+    IF (PRESENT(l_ntpreq_n_activ_sum))                                         &
+      glomap_config%l_ntpreq_n_activ_sum = l_ntpreq_n_activ_sum
+    IF (PRESENT(l_ntpreq_dryd_nuc_sol))                                        &
+      glomap_config%l_ntpreq_dryd_nuc_sol = l_ntpreq_dryd_nuc_sol
 
-      ! Configuration specific to UKCA Activate
-
-      IF (glomap_config%i_ukca_activation_scheme == i_ukca_activation_arg) THEN
-
-        glomap_config%sigwmin = 0.01
-
-        IF (PRESENT(i_ukca_nwbins)) glomap_config%i_ukca_nwbins = i_ukca_nwbins
-        IF (PRESENT(sigwmin)) glomap_config%sigwmin = sigwmin
-        IF (PRESENT(l_ukca_sfix)) glomap_config%l_ukca_sfix = l_ukca_sfix
-
-      END IF
-
-    END IF
-
-    IF (ukca_config%l_ukca_scale_ppe) THEN
-      IF (PRESENT(sigma_updraught_scaling))                                    &
-        glomap_config%sigma_updraught_scaling = sigma_updraught_scaling
-    END IF
-
-    ! -- GLOMAP temporary logicals ---------------------------------------
-
-    glomap_config%l_fix_neg_pvol_wat = .TRUE.
-    glomap_config%l_fix_nacl_density = .TRUE.
-
-    IF (PRESENT(l_fix_neg_pvol_wat))                                           &
-      glomap_config%l_fix_neg_pvol_wat = l_fix_neg_pvol_wat
-
-    IF (glomap_config%l_impc_scav) THEN
-
-      glomap_config%l_fix_ukca_impscav = .TRUE.
-
-      IF (PRESENT(l_fix_ukca_impscav))                                         &
-        glomap_config%l_fix_ukca_impscav = l_fix_ukca_impscav
-
-    END IF
-
-    IF (PRESENT(l_fix_nacl_density))                                           &
-      glomap_config%l_fix_nacl_density = l_fix_nacl_density
-
-    IF (glomap_config%l_ddepaer) THEN
-      IF (PRESENT(l_improve_aero_drydep))                                      &
-        glomap_config%l_improve_aero_drydep = l_improve_aero_drydep
-    END IF
-
-    IF (PRESENT(l_fix_ukca_water_content))                                     &
-      glomap_config%l_fix_ukca_water_content = l_fix_ukca_water_content
-
-    ! Temporary logicals for UKCA Activate scheme
+    ! Configuration specific to UKCA Activate
 
     IF (glomap_config%i_ukca_activation_scheme == i_ukca_activation_arg) THEN
 
-      glomap_config%l_fix_ukca_activate_pdf = .TRUE.
-      glomap_config%l_fix_ukca_activate_vert_rep = .TRUE.
+      glomap_config%sigwmin = 0.01
 
-      IF (PRESENT(l_fix_ukca_activate_pdf))                                    &
-        glomap_config%l_fix_ukca_activate_pdf = l_fix_ukca_activate_pdf
-      IF (PRESENT(l_fix_ukca_activate_vert_rep))                               &
-        glomap_config%l_fix_ukca_activate_vert_rep =                           &
-        l_fix_ukca_activate_vert_rep
-      IF (PRESENT(l_bug_repro_tke_index))                                      &
-        glomap_config%l_bug_repro_tke_index = l_bug_repro_tke_index
+      IF (PRESENT(i_ukca_nwbins)) glomap_config%i_ukca_nwbins = i_ukca_nwbins
+      IF (PRESENT(sigwmin)) glomap_config%sigwmin = sigwmin
+      IF (PRESENT(l_ukca_sfix)) glomap_config%l_ukca_sfix = l_ukca_sfix
 
     END IF
 
-    IF (PRESENT(l_fix_ukca_hygroscopicities))                                  &
-        glomap_config%l_fix_ukca_hygroscopicities = l_fix_ukca_hygroscopicities
+  END IF
 
-  ELSE
-    !
-    !  Below is the standalone GLOMAP-mode setup without chemistry
-    !  including the wider UKCA and environment options needed to run
-    !  dust-only
-    !
-    ! UKCA settings - emissions, environment, etc
-    !
-    ukca_config%bl_levels = 1
-    IF (PRESENT(bl_levels)) ukca_config%bl_levels = bl_levels
-    IF (PRESENT(chem_timestep)) ukca_config%chem_timestep = chem_timestep
-    ukca_config%l_ukca_chem_aero = .FALSE.
-    IF (PRESENT(l_fix_tropopause_level))                                       &
-      ukca_config%l_fix_tropopause_level = l_fix_tropopause_level
-    IF (ukca_config%l_fix_tropopause_level) THEN
-      ukca_config%fixed_tropopause_level = 1
-      IF (PRESENT(fixed_tropopause_level))                                     &
-        ukca_config%fixed_tropopause_level = fixed_tropopause_level
-    END IF
-    IF (PRESENT(l_ukca_emissions_off))                                         &
-      ukca_config%l_ukca_emissions_off = l_ukca_emissions_off
-    IF (PRESENT(l_ukca_drydep_off))                                            &
-      ukca_config%l_ukca_drydep_off = l_ukca_drydep_off
-    IF (PRESENT(l_ukca_wetdep_off))                                            &
-      ukca_config%l_ukca_wetdep_off = l_ukca_wetdep_off
-    IF (PRESENT(l_support_ems_gridbox_units))                                  &
-      ukca_config%l_support_ems_gridbox_units = l_support_ems_gridbox_units
-    IF (PRESENT(l_suppress_ems))                                               &
-      ukca_config%l_suppress_ems = l_suppress_ems
-    ukca_config%i_ukca_light_param = i_light_param_off
-    IF (PRESENT(l_use_gridbox_volume))                                         &
-      ukca_config%l_use_gridbox_volume = l_use_gridbox_volume
-    ukca_config%nlev_ent_tr_mix = 0
-    ukca_config%i_ukca_dms_flux = i_dms_flux_off
-    IF (.NOT. ukca_config%l_suppress_ems .AND. PRESENT(nlev_ent_tr_mix))       &
-      ukca_config%nlev_ent_tr_mix = nlev_ent_tr_mix
-    IF (.NOT. ukca_config%l_ukca_wetdep_off) THEN
-      IF (PRESENT(l_param_conv)) ukca_config%l_param_conv = l_param_conv
-    END IF
-    IF (PRESENT(l_use_gridbox_mass))                                           &
-       ukca_config%l_use_gridbox_mass = l_use_gridbox_mass
-    ukca_config%l_fix_ukca_cloud_frac = .TRUE.
-    IF (PRESENT(l_fix_ukca_cloud_frac))                                        &
-      ukca_config%l_fix_ukca_cloud_frac = l_fix_ukca_cloud_frac
+  ! -- GLOMAP temporary logicals ---------------------------------------
 
-    IF (PRESENT(l_environ_rel_humid))                                          &
-      ukca_config%l_environ_rel_humid = l_environ_rel_humid
+  glomap_config%l_fix_neg_pvol_wat = .TRUE.
+  glomap_config%l_fix_nacl_density = .TRUE.
 
-    IF (ukca_config%l_ukca_scale_ppe) THEN
+  IF (PRESENT(l_fix_neg_pvol_wat))                                             &
+    glomap_config%l_fix_neg_pvol_wat = l_fix_neg_pvol_wat
 
-      IF (PRESENT(dry_depvel_acc_scaling))                                     &
-        glomap_config%dry_depvel_acc_scaling = dry_depvel_acc_scaling
+  IF (glomap_config%l_impc_scav) THEN
 
-      IF (PRESENT(acc_cor_scav_scaling))                                       &
-        glomap_config%acc_cor_scav_scaling = acc_cor_scav_scaling
+    glomap_config%l_fix_ukca_impscav = .TRUE.
 
-    END IF
+    IF (PRESENT(l_fix_ukca_impscav))                                           &
+      glomap_config%l_fix_ukca_impscav = l_fix_ukca_impscav
 
+  END IF
 
-    !
-    ! GLOMAP settings
-    !
-    glomap_config%ukca_mode_seg_size = ukca_config%row_length * ukca_config%rows
-    glomap_config%l_mode_bhn_on = .FALSE.
-    glomap_config%l_mode_bln_on = .FALSE.
-    IF (PRESENT(i_mode_nzts)) glomap_config%i_mode_nzts = i_mode_nzts
+  IF (PRESENT(l_fix_nacl_density))                                             &
+    glomap_config%l_fix_nacl_density = l_fix_nacl_density
 
-    IF (PRESENT(ukca_mode_seg_size))                                           &
-      glomap_config%ukca_mode_seg_size = ukca_mode_seg_size
-    IF (PRESENT(i_mode_setup)) glomap_config%i_mode_setup = i_mode_setup
-    IF (PRESENT(l_dust_mp_ageing))                                             &
-      glomap_config%l_dust_mp_ageing = l_dust_mp_ageing
-    IF (.NOT. (ukca_config%l_ukca_drydep_off)) THEN
-      glomap_config%l_ddepaer = .TRUE.
-      IF (PRESENT(l_ddepaer)) glomap_config%l_ddepaer = l_ddepaer
-    END IF
-    IF (.NOT. (ukca_config%l_ukca_wetdep_off)) THEN
-      glomap_config%l_aero_rainout = .TRUE.
-      glomap_config%l_impc_scav = .TRUE.
-      IF (PRESENT(mode_incld_so2_rfrac))                                       &
-        glomap_config%mode_incld_so2_rfrac = mode_incld_so2_rfrac
-      IF (PRESENT(l_aero_rainout)) glomap_config%l_aero_rainout = l_aero_rainout
-      IF (PRESENT(l_impc_scav)) glomap_config%l_impc_scav = l_impc_scav
-      ! Nucleation scavenging options
-      glomap_config%i_mode_nucscav = 3
-      glomap_config%l_cv_rainout = .TRUE.
-      IF (PRESENT(l_cv_rainout)) glomap_config%l_cv_rainout = l_cv_rainout
-      IF (PRESENT(i_mode_nucscav)) glomap_config%i_mode_nucscav = i_mode_nucscav
-      ! Impaction scavenging options
-      IF (glomap_config%l_impc_scav) THEN
-        glomap_config%l_dust_mp_slinn_impc_scav = .TRUE.
-        IF (PRESENT(l_dust_mp_slinn_impc_scav))                                &
-          glomap_config%l_dust_mp_slinn_impc_scav = l_dust_mp_slinn_impc_scav
-      END IF
-    END IF
-    IF (.NOT. ukca_config%l_ukca_emissions_off) THEN
-      IF (PRESENT(l_ukca_primdu)) glomap_config%l_ukca_primdu = l_ukca_primdu
-    END IF
-    IF (PRESENT(l_ukca_radaer)) glomap_config%l_ukca_radaer = l_ukca_radaer
-    IF (glomap_config%l_ukca_radaer) THEN
-      IF (PRESENT(i_ukca_tune_bc)) glomap_config%i_ukca_tune_bc =              &
-                                   i_ukca_tune_bc
-    END IF
-    glomap_config%i_ukca_activation_scheme = i_ukca_activation_off
+  IF (glomap_config%l_ddepaer) THEN
+    IF (PRESENT(l_improve_aero_drydep))                                        &
+      glomap_config%l_improve_aero_drydep = l_improve_aero_drydep
+  END IF
 
-    IF (ukca_config%l_ukca_scale_ppe) THEN
-      IF (PRESENT(sigma_updraught_scaling))                                    &
-        glomap_config%sigma_updraught_scaling = sigma_updraught_scaling
-    END IF
+  IF (PRESENT(l_fix_ukca_water_content))                                       &
+      glomap_config%l_fix_ukca_water_content = l_fix_ukca_water_content
 
-    glomap_config%l_fix_neg_pvol_wat = .TRUE.
-    glomap_config%l_fix_nacl_density = .TRUE.
-    IF (PRESENT(l_fix_neg_pvol_wat))                                           &
-      glomap_config%l_fix_neg_pvol_wat = l_fix_neg_pvol_wat
-    IF (glomap_config%l_impc_scav) THEN
-      glomap_config%l_fix_ukca_impscav = .TRUE.
-      IF (PRESENT(l_fix_ukca_impscav))                                         &
-        glomap_config%l_fix_ukca_impscav = l_fix_ukca_impscav
-    END IF
-    IF (glomap_config%l_ddepaer) THEN
-      IF (PRESENT(l_improve_aero_drydep))                                      &
-        glomap_config%l_improve_aero_drydep = l_improve_aero_drydep
-    END IF
-    IF (PRESENT(l_fix_ukca_water_content))                                     &
-        glomap_config%l_fix_ukca_water_content = l_fix_ukca_water_content
-    IF (.NOT. (ukca_config%l_ukca_emissions_off .OR.                           &
-               ukca_config%l_suppress_ems)) THEN
-      IF (PRESENT(proc_bl_tracer_mix)) bl_tracer_mix => proc_bl_tracer_mix
-    END IF
-  END IF  ! ukca_config%i_ukca_chem /= i_ukca_chem_off
-END IF  ! l_ukca_mode
+  ! Temporary logicals for UKCA Activate scheme
+
+  IF (glomap_config%i_ukca_activation_scheme == i_ukca_activation_arg) THEN
+
+    glomap_config%l_fix_ukca_activate_pdf = .TRUE.
+    glomap_config%l_fix_ukca_activate_vert_rep = .TRUE.
+
+    IF (PRESENT(l_fix_ukca_activate_pdf))                                      &
+      glomap_config%l_fix_ukca_activate_pdf = l_fix_ukca_activate_pdf
+    IF (PRESENT(l_fix_ukca_activate_vert_rep))                                 &
+      glomap_config%l_fix_ukca_activate_vert_rep = l_fix_ukca_activate_vert_rep
+    IF (PRESENT(l_bug_repro_tke_index))                                        &
+      glomap_config%l_bug_repro_tke_index = l_bug_repro_tke_index
+
+  END IF
+  IF (PRESENT(l_fix_ukca_hygroscopicities))                                    &
+      glomap_config%l_fix_ukca_hygroscopicities = l_fix_ukca_hygroscopicities
+
+END IF
 
 ! -- UKCA environmental driver options with GLOMAP dependencies --------
 
@@ -1747,22 +1375,6 @@ IF (ukca_config%l_ukca_mode .AND. .NOT. ukca_config%l_ukca_emissions_off) THEN
 
 END IF
 
-! Ensure the sum of solinsol_hygro_ratio is 1
-IF (ukca_config%l_ukca_mode .AND.                                              &
-    glomap_config%i_mode_setup == 11) THEN
-  sum_solinsol_hygro_ratio = 0.0
-  DO i = 1,4
-    sum_solinsol_hygro_ratio = sum_solinsol_hygro_ratio +                      &
-                               glomap_config%solinsol_hygro_ratio(i)
-  END DO
-  IF (PRESENT(solinsol_hygro_ratio)) THEN
-    glomap_config%solinsol_hygro_ratio(:) =                                    &
-      glomap_config%solinsol_hygro_ratio(:) / sum_solinsol_hygro_ratio
-  ELSE
-    glomap_config%solinsol_hygro_ratio(:) = [1.0, 0.0, 0.0, 0.0]
-  END IF
-END IF
-
 ! Initialise chemical definition arrays
 CALL ukca_chem1_init()
 
@@ -1791,10 +1403,10 @@ END IF
 
 ! Specify tracer requirement based on details of the configuration
 CALL init_tracer_req( ukca_config,                                             &
-                      advt, error_code_ptr,                                    &
+                      advt, error_code,                                        &
                       error_message=error_message,                             &
                       error_routine=error_routine)
-IF (error_code_ptr > 0) THEN
+IF (error_code > 0) THEN
   IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)
   RETURN
 END IF
@@ -1819,6 +1431,10 @@ END IF
 
 ! Initialise master diagnostics list and determine availability of
 ! each diagnostic given the configuration.
+! Use parent supplied argument for return code. Note that this argument is
+! redundant if UKCA is configured to abort on error and may be made optional
+! in future, being replaced by an internal error code variable when absent.
+error_code_ptr => error_code
 CALL init_diagnostics(error_code_ptr, ukca_config, advt,                       &
                       error_message=error_message,                             &
                       error_routine=error_routine)
@@ -1830,9 +1446,9 @@ END IF
 ! Specify environment field requirement based on details of the configuration
 CALL init_environment_req(ukca_config, glomap_config,                          &
                           speci, advt, lbc_spec, cfc_lumped, em_chem_spec,     &
-                          ctype, error_code_ptr, error_message=error_message,  &
+                          ctype, error_code, error_message=error_message,      &
                           error_routine=error_routine)
-IF (error_code_ptr > 0) THEN
+IF (error_code > 0) THEN
   IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)
   RETURN
 END IF

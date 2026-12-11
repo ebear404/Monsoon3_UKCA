@@ -68,10 +68,6 @@ USE ukca_emiss_mod,       ONLY: num_em_flds, num_cdf_em_flds, emissions,       &
                                 ico_inferno, ich4_inferno,                     &
                                 inox_inferno, iso2_inferno,                    &
                                 ioc_inferno, ibc_inferno,                      &
-                                ic2h4_inferno, ic2h6_inferno,                  &
-                                ic3h8_inferno, ihcho_inferno,                  &
-                                imecho_inferno,                                &
-                                inh3_inferno, idms_inferno,                    &
                                 ukca_emiss_update_mode, ukca_emiss_mode_map,   &
                                 idms_seaflux, iseasalt_first,                  &
                                 ipmoc_first, idust_first,                      &
@@ -101,14 +97,11 @@ USE ukca_prim_du_mod,     ONLY: ukca_prim_du
 USE ukca_environment_fields_mod, ONLY: ibvoc_isoprene,  ibvoc_terpene,         &
                                  ibvoc_methanol, ibvoc_acetone,                &
                                  inferno_bc, inferno_ch4, inferno_co,          &
-                                 inferno_nox, inferno_oc, inferno_so2,         &
-                                 inferno_c2h4, inferno_c2h6, inferno_c3h8,     &
-                                 inferno_hcho, inferno_mecho,                  &
-                                 inferno_nh3, inferno_dms
+                                 inferno_nox, inferno_oc, inferno_so2
 USE ukca_constants,       ONLY: m_c, m_ch4, m_dms,                             &
                                 m_n, m_no, m_no2, m_s, m_c5h8, m_monoterp,     &
                                 m_ch3oh, m_me2co
-USE ukca_config_constants_mod, ONLY: boltzmann, avogadro
+USE chemistry_constants_mod, ONLY: boltzmann, avogadro
 
 USE ukca_config_specification_mod, ONLY: ukca_config, glomap_config,           &
                                          i_light_param_off, glomap_variables,  &
@@ -377,50 +370,42 @@ IF ( l_first ) THEN
     END DO
   END IF
 
-  IF (ukca_config%l_ukca_chem) THEN
-    ! Make sure that there are no missing fields in the emission structure,
-    ! i.e. that all names in em_chem_spec are present in emissions structure
-    ! An exception is that organic matter/BC emissions can be missing if
-    ! l_ukca_primbcoc is false. The same exception doesn't apply to SO2 with
-    ! l_ukca_primsu, since SO2 is emitted into the chemistry.
-    ! An exception for microplastics that are missing if
-    ! not using a microplastic related i_mode_setup
-    DO k = 1, n_chem_emissions + n_3d_emissions
-      IF (.NOT. ANY(emissions(:)%tracer_name == em_chem_spec (k)) ) THEN
-        IF (.NOT. (                                                            &
-            ((em_chem_spec(k)(1:2) == 'BC') .AND.                              &
-             .NOT. glomap_config%l_ukca_primbcoc) .OR.                         &
-            ((em_chem_spec(k)(1:2) == 'OM') .AND.                              &
-             .NOT. glomap_config%l_ukca_primbcoc) .OR.                         &
-            ((em_chem_spec(k)(1:2) == 'MP') .AND.                              &
-             .NOT. glomap_config%l_ukca_mp_fragment) .OR.                      &
-            ((em_chem_spec(k)(1:2) == 'MP') .AND.                              &
-             .NOT. glomap_config%l_ukca_mp_fibre))) THEN
-          cmessage = TRIM(em_chem_spec(k))//' missing from supplied emissions '
-          errcode = k
-          CALL ereport (ModuleName//':'//RoutineName, errcode, cmessage)
-        END IF
+  ! Make sure that there are no missing fields in the emission structure,
+  ! i.e. that all names in em_chem_spec are present in emissions structure
+  ! An exception is that organic matter/BC emissions can be missing if
+  ! l_ukca_primbcoc is false. The same exception doesn't apply to SO2 with
+  ! l_ukca_primsu, since SO2 is emitted into the chemistry.
+  DO k = 1, n_chem_emissions + n_3d_emissions
+    IF (.NOT. ANY(emissions(:)%tracer_name == em_chem_spec (k)) ) THEN
+      IF (.NOT. (                                                              &
+          ((em_chem_spec(k)(1:2) == 'BC') .AND.                                &
+           .NOT. glomap_config%l_ukca_primbcoc) .OR.                           &
+          ((em_chem_spec(k)(1:2) == 'OM') .AND.                                &
+           .NOT. glomap_config%l_ukca_primbcoc))) THEN
+        cmessage = TRIM(em_chem_spec(k))//' missing from supplied emissions '
+        errcode = k
+        CALL ereport (ModuleName//':'//RoutineName, errcode, cmessage)
       END IF
-    END DO
-
-    ! Get index for NOx tracer (needed only if ASAD diagnostics
-    ! for NOx lightning emiss are required)
-    DO k = 1, jpctr
-      SELECT CASE (advt(k))
-      CASE ('NOx       ')
-        inox = k
-      CASE ('NO        ')
-        inox = k
-      END SELECT
-    END DO
-
-    IF (inox == -99 .AND.                                                      &
-        ukca_config%i_ukca_light_param /= i_light_param_off) THEN
-      errcode  = 1
-      cmessage = 'Did not find NO or NOx tracer'
-      CALL ereport (ModuleName//':'//RoutineName, errcode, cmessage)
     END IF
-  END IF ! IF l_ukca_chem
+  END DO
+
+  ! Get index for NOx tracer (needed only if ASAD diagnostics
+  ! for NOx lightning emiss are required)
+  DO k = 1, jpctr
+    SELECT CASE (advt(k))
+    CASE ('NOx       ')
+      inox = k
+    CASE ('NO        ')
+      inox = k
+    END SELECT
+  END DO
+
+  IF (inox == -99 .AND.                                                        &
+      ukca_config%i_ukca_light_param /= i_light_param_off) THEN
+    errcode  = 1
+    cmessage = 'Did not find NO or NOx tracer'
+    CALL ereport (ModuleName//':'//RoutineName, errcode, cmessage)
+  END IF
 
   ! Calculate scaling factors indicating how to to spread emissions over
   ! different vertical levels - except for file based emissions, where the
@@ -527,10 +512,10 @@ IF (num_cdf_em_flds > 0) THEN
 
   END IF  !  biogenic_isop
 
-  ncdf_emissions(:)%l_update = .FALSE. ! Reset flag after use. This will be
-                                       ! set by parent at appropriate timestep
-
 END IF
+
+ncdf_emissions(:)%l_update = .FALSE. ! Reset flag after use. This will be set
+                                     ! by parent at appropriate timestep.
 
 ! ----------------------------------------------------------------------
 ! Deal with online emissions, which are not read from NetCDF files and
@@ -699,55 +684,6 @@ IF (ukca_config%l_ukca_inferno) THEN
     CALL regrid_jules_emi(row_length, rows, land_points, land_index,           &
                       inferno_nox, land_fraction,                              &
                       emissions(inox_inferno)%values (:,:,1))  ! surface emiss
-
-  END IF
-
-  IF (ic2h4_inferno > 0) THEN
-    CALL regrid_jules_emi(row_length, rows, land_points, land_index,           &
-                      inferno_c2h4, land_fraction,                             &
-                      emissions(ic2h4_inferno)%values (:,:,1))  ! surface emiss
-
-  END IF
-
-  IF (ic2h6_inferno > 0) THEN
-    CALL regrid_jules_emi(row_length, rows, land_points, land_index,           &
-                      inferno_c2h6, land_fraction,                             &
-                      emissions(ic2h6_inferno)%values (:,:,1))  ! surface emiss
-
-  END IF
-
-  IF (ic3h8_inferno > 0) THEN
-    CALL regrid_jules_emi(row_length, rows, land_points, land_index,           &
-                      inferno_c3h8, land_fraction,                             &
-                      emissions(ic3h8_inferno)%values (:,:,1))  ! surface emiss
-
-  END IF
-
-  IF (ihcho_inferno > 0) THEN
-    CALL regrid_jules_emi(row_length, rows, land_points, land_index,           &
-                      inferno_hcho, land_fraction,                             &
-                      emissions(ihcho_inferno)%values (:,:,1))  ! surface emiss
-
-  END IF
-
-  IF (imecho_inferno > 0) THEN
-    CALL regrid_jules_emi(row_length, rows, land_points, land_index,           &
-                      inferno_mecho, land_fraction,                            &
-                      emissions(imecho_inferno)%values (:,:,1))  ! surface emiss
-
-  END IF
-
-  IF (inh3_inferno > 0) THEN
-    CALL regrid_jules_emi(row_length, rows, land_points, land_index,           &
-                      inferno_nh3, land_fraction,                              &
-                      emissions(inh3_inferno)%values (:,:,1))  ! surface emiss
-
-  END IF
-
-  IF (idms_inferno > 0) THEN
-    CALL regrid_jules_emi(row_length, rows, land_points, land_index,           &
-                      inferno_dms, land_fraction,                              &
-                      emissions(idms_inferno)%values (:,:,1))  ! surface emiss
 
   END IF
 
@@ -928,9 +864,9 @@ IF (glomap_config%l_ukca_primss) THEN
   END IF
   aer_emmas(:,:,:,:) = 0.0
   aer_emnum(:,:,:,:) = 0.0
-  CALL ukca_prim_ss(row_length, rows, model_levels, verbose,                   &
-                    glomap_config%i_primss_method, land_fraction, seaice_frac, &
-                    u_scalar_10m, tstar, aer_emmas, aer_emnum)
+  CALL ukca_prim_ss(row_length, rows, model_levels,                            &
+                    verbose, land_fraction, seaice_frac, u_scalar_10m,         &
+                    aer_emmas, aer_emnum)
 
   ! Convert mass emission to kg(component)/m2/s
   mm_da = avogadro*boltzmann/rgas  ! Molar mass of dry air (kg/mol)
@@ -1038,7 +974,6 @@ IF (glomap_config%l_ukca_fine_no3_prod .AND.                                   &
   ! Call UKCA_PROD_NO3_FINE
   CALL ukca_prod_no3_fine(                                                     &
                     row_length,rows,model_levels,timestep,                     &
-                    glomap_config%hno3_uptake_coeff,                           &
                     t_theta_levels, rel_humid_frac_clr, air_density,           &
                     air_burden, tracers(:,:,:,                                 &
                                  n_chem_tracers+n_aero_tracers+1:              &
@@ -1139,25 +1074,6 @@ END DO
 ! End of aerosol emission into modes
 ! ----------------------------------------------------------------------
 
-! Parameter Scaling
-! Antropogenic SO2 emissions
-IF (ukca_config%l_ukca_scale_ppe) THEN
-  ! SO2
-  DO l=1,num_em_flds
-    IF (emissions(l)%tracer_name == 'SO2_low   ' .AND.                         &
-        emissions(l)%l_update) THEN
-      emissions(l)%values(:,:,1) = emissions(l)%values(:,:,1) *                &
-                                   ukca_config%anth_so2_ems_scaling
-    END IF
-    IF (emissions(l)%tracer_name == 'SO2_high  ' .AND.                         &
-        emissions(l)%l_update) THEN
-      emissions(l)%values(:,:,1) = emissions(l)%values(:,:,1) *                &
-                                   ukca_config%anth_so2_ems_scaling
-    END IF
-  END DO
-END IF
-
-
 ! ----------------------------------------------------------------------
 ! Inject emissions and do tracer mixing
 CALL ukca_add_emiss (                                                          &
@@ -1211,46 +1127,41 @@ END IF
 
 IF (ukca_config%l_enable_diag_um) THEN
 
-  IF (ukca_config%l_ukca_chem) THEN
+  section = UKCA_diag_sect
 
-    section = UKCA_diag_sect
+  IF (sf(156,section) .OR. sf(157,section) .OR. sf(158,section) .OR.           &
+      sf(159,section) .OR. sf(160,section) .OR. sf(161,section) .OR.           &
+      sf(162,section) .OR. sf(163,section) .OR. sf(164,section) .OR.           &
+      sf(165,section) .OR. sf(166,section) .OR. sf(167,section) .OR.           &
+      sf(168,section) .OR. sf(169,section) .OR. sf(170,section) .OR.           &
+      sf(171,section) .OR. sf(172,section) .OR. sf(211,section) .OR.           &
+      sf(212,section) .OR. sf(213,section) .OR. sf(214,section) .OR.           &
+      sf(215,section) .OR. sf(216,section) .OR. sf(217,section) .OR.           &
+      sf(304,section) .OR. sf(305,section) .OR. sf(306,section) .OR.           &
+      sf(307,section) .OR. sf(308,section) .OR. sf(309,section) .OR.           &
+      sf(310,section) .OR. sf(311,section) .OR. sf(312,section) .OR.           &
+      sf(313,section) .OR. sf(314,section) ) THEN
 
-    IF (sf(156,section) .OR. sf(157,section) .OR. sf(158,section) .OR.         &
-        sf(159,section) .OR. sf(160,section) .OR. sf(161,section) .OR.         &
-        sf(162,section) .OR. sf(163,section) .OR. sf(164,section) .OR.         &
-        sf(165,section) .OR. sf(166,section) .OR. sf(167,section) .OR.         &
-        sf(168,section) .OR. sf(169,section) .OR. sf(170,section) .OR.         &
-        sf(171,section) .OR. sf(172,section) .OR. sf(211,section) .OR.         &
-        sf(212,section) .OR. sf(213,section) .OR. sf(214,section) .OR.         &
-        sf(215,section) .OR. sf(216,section) .OR. sf(217,section) .OR.         &
-        sf(304,section) .OR. sf(305,section) .OR. sf(306,section) .OR.         &
-        sf(307,section) .OR. sf(308,section) .OR. sf(309,section) .OR.         &
-        sf(310,section) .OR. sf(311,section) .OR. sf(312,section) .OR.         &
-        sf(313,section) .OR. sf(314,section) ) THEN
-
-      CALL ukca_emiss_diags (row_length, rows, model_levels,                   &
-                             len_stashwork50, stashwork50)
-    END IF
+    CALL ukca_emiss_diags (row_length, rows, model_levels,                     &
+                           len_stashwork50, stashwork50)
   END IF
 
-  IF (ukca_config%l_ukca_mode) THEN
+  ! Aerosol diagnostics
+  section = stashcode_glomap_sec
 
-    ! Aerosol diagnostics
-    section = stashcode_glomap_sec
-
-    IF (sf(201,section) .OR. sf(202,section) .OR. sf(203,section) .OR.         &
-        sf(204,section) .OR. sf(205,section) .OR. sf(206,section) .OR.         &
-        sf(207,section) .OR. sf(208,section) .OR. sf(209,section) .OR.         &
-        sf(210,section) .OR. sf(211,section) .OR. sf(212,section) .OR.         &
-        sf(213,section) .OR. sf(388,section) .OR. sf(389,section) .OR.         &
-        sf(575,section) .OR. sf(576,section) .OR.                              &
-        sf(577,section) .OR. sf(579,section) .OR. sf(580,section) .OR.         &
-        sf(581,section) .OR. sf(582,section) .OR. sf(583,section) .OR.         &
-        sf(675,section)) THEN
-      CALL ukca_emiss_diags_mode (row_length, rows, model_levels, area,        &
-                                  len_stashwork38, stashwork38)
-    END IF
+  IF (sf(201,section) .OR. sf(202,section) .OR. sf(203,section) .OR.           &
+      sf(204,section) .OR. sf(205,section) .OR. sf(206,section) .OR.           &
+      sf(207,section) .OR. sf(208,section) .OR. sf(209,section) .OR.           &
+      sf(210,section) .OR. sf(211,section) .OR. sf(212,section) .OR.           &
+      sf(213,section) .OR. sf(388,section) .OR. sf(389,section) .OR.           &
+      sf(575,section) .OR. sf(576,section) .OR.                                &
+      sf(577,section) .OR. sf(579,section) .OR. sf(580,section) .OR.           &
+      sf(581,section) .OR. sf(582,section) .OR. sf(583,section) .OR.           &
+      sf(675,section)) THEN
+    CALL ukca_emiss_diags_mode (row_length, rows, model_levels, area,          &
+                                len_stashwork38, stashwork38)
   END IF
+
 END IF
 
 ! New option to turn the persistence of spatial variables off

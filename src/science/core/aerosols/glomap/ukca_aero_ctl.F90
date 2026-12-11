@@ -27,6 +27,14 @@
 !
 MODULE ukca_aero_ctl_mod
 
+USE ukca_um_legacy_mod, ONLY: stashcode_glomap_sec, pi,                        &
+                              n_mode_diags,                                    &
+                              nukca_d1items,                                   &
+                              ukcaD1codes,                                     &
+                              item1_mode_diags, L_ukca_mode_diags,             &
+                              item1_nitrate_diags, itemN_nitrate_diags,        &
+                              item1_dust3mode_diags, itemN_dust3mode_diags,    &
+                              log_v, rgas => r
 USE ukca_types_mod, ONLY: log_small, integer_32
 USE parkind1,   ONLY: jprb, jpim
 USE yomhook,    ONLY: lhook, dr_hook
@@ -48,8 +56,10 @@ SUBROUTINE ukca_aero_ctl(i_month, i_day_number,                                &
                 q,                                                             &
                 rh3d, rh3d_clr,                                                &
                 p_bdrs,                                                        &
-                all_tracer_names,                                              &
-                all_tracers,                                                   &
+                chemistry_tracer_names,                                        &
+                mode_tracer_names,                                             &
+                chemistry_tracers,                                             &
+                mode_tracers,                                                  &
                 sea_ice_frac,                                                  &
                 z0m,                                                           &
                 u_s,                                                           &
@@ -74,17 +84,6 @@ SUBROUTINE ukca_aero_ctl(i_month, i_day_number,                                &
                 nseg, nbox_s, ncol_s, lbase, stride_s                          &
                 )
 
-USE ukca_um_legacy_mod, ONLY: stashcode_glomap_sec,                            &
-                              n_mode_diags,                                    &
-                              nukca_d1items,                                   &
-                              ukcaD1codes,                                     &
-                              item1_mode_diags, L_ukca_mode_diags,             &
-                              item1_nitrate_diags, itemN_nitrate_diags,        &
-                              item1_dust3mode_diags, itemN_dust3mode_diags,    &
-                              item1_microplastic_diags,                        &
-                              itemN_microplastic_diags,                        &
-                              log_v, umErf, rgas => r
-
 USE ukca_drydiam_field_mod, ONLY: drydiam
 USE ukca_config_defs_mod, ONLY: nmax_mode_diags
 
@@ -94,10 +93,11 @@ USE ukca_mode_setup,  ONLY: nmodes,                                            &
                             mode_ait_insol, mode_acc_insol,                    &
                             mode_cor_insol, mode_sup_insol,                    &
                             cp_su, cp_bc, cp_oc, cp_so, cp_cl, cp_du,          &
-                            cp_no3, cp_nh4, cp_nn, cp_mp
+                            cp_no3, cp_nh4, cp_nn
 
 USE ukca_mode_tracer_maps_mod, ONLY:  nmr_index, mmr_index
 USE ukca_mode_verbose_mod, ONLY: verbose => glob_verbose
+USE chemistry_constants_mod, ONLY: avogadro, boltzmann
 USE ukca_mode_check_artefacts_mod, ONLY:                                       &
                             ukca_mode_check_artefacts
 USE ukca_cspecies,    ONLY: n_h2so4,n_h2o2,n_so2,n_o3,n_sec_org, n_sec_org_i,  &
@@ -114,14 +114,13 @@ USE ukca_config_specification_mod, ONLY:                                       &
                             i_ukca_activation_arg,                             &
                             i_ukca_activation_jones,                           &
                             glomap_variables
-USE ukca_config_constants_mod, ONLY: avogadro, boltzmann
-USE ukca_constants, ONLY: pi
+
 
 USE ukca_ntp_mod,     ONLY: ntp_type, dim_ntp, name2ntpindex
 
 USE ukca_setup_indices, ONLY: ntraer, nbudaer, mh2o2f, mh2so4,                 &
                               mm_gas, mox, msec_org, msec_orgi, msotwo,        &
-                              mhno3, mnh3, nadvg, nchemg, ichem,               &
+                              mhno3, mnh3, nadvg, nchemg,                      &
                               nmasagedsuintr52, nmasagedbcintr52,              &
                               nmasagedocintr52, nmasagedsointr52,              &
                               nmasagedduintr63, nmasagedduintr74,              &
@@ -239,25 +238,7 @@ USE ukca_setup_indices, ONLY: ntraer, nbudaer, mh2o2f, mh2so4,                 &
                               nmasimscdusupins, nmascondsusupins,              &
                               nmascondocsupins, nmascondsosupins,              &
                               nmascoagsuintr18, nmascoagocintr18,              &
-                              nmascoagsointr18,                                &
-                              !Microplastic Indices
-                              nmasddepmpaitins, nmasddepmpaccins,              &
-                              nmasddepmpcorins, nmasddepmpaitsol,              &
-                              nmasddepmpaccsol, nmasddepmpcorsol,              &
-                              nmasddepmpsupins, nmasnuscmpsupins,              &
-                              nmasnuscmpaitins, nmasnuscmpaccins,              &
-                              nmasnuscmpcorins, nmasnuscmpaitsol,              &
-                              nmasnuscmpaccsol, nmasnuscmpcorsol,              &
-                              nmasimscmpaitins, nmasimscmpaccins,              &
-                              nmasimscmpcorins, nmasimscmpaitsol,              &
-                              nmasimscmpaccsol, nmasimscmpcorsol,              &
-                              nmasimscmpsupins, nmasagedmpintr84,              &
-                              nmasprocmpintr23, nmascoagmpintr23,              &
-                              nmascoagmpintr24, nmascoagmpintr34,              &
-                              nmascoagmpintr53, nmascoagmpintr54,              &
-                              nmascoagmpintr64, nmasmergmpintr23,              &
-                              nmasmergmpintr34, nmasagedmpintr52,              &
-                              nmasagedmpintr63, nmasagedmpintr74
+                              nmascoagsointr18
 
 USE ukca_trop_hetchem_mod, ONLY: ukca_trop_hetchem,                            &
                                  ihet_n2o5, ihet_ho2_ho2
@@ -265,8 +246,10 @@ USE ukca_trop_hetchem_mod, ONLY: ukca_trop_hetchem,                            &
 USE ukca_fieldname_mod, ONLY: maxlen_fieldname
 USE ukca_environment_fields_mod, ONLY: lscat_zhang
 
-USE ereport_mod, ONLY: ereport
-USE ukca_missing_data_mod, ONLY: rmdi, imdi
+USE ereport_mod,      ONLY: ereport
+USE missing_data_mod,      ONLY: rmdi, imdi
+
+USE umErf_mod, ONLY: umErf
 
 USE errormessagelength_mod, ONLY: errormessagelength
 
@@ -345,14 +328,19 @@ REAL, INTENT(IN) :: cloud_liq_wat(row_length, rows, model_levels)
 REAL, INTENT(IN) :: mass(row_length, rows, model_levels)
 REAL, INTENT(IN) :: zbl(row_length, rows)  ! BL height
 
-! names of tracers
-CHARACTER(LEN=maxlen_fieldname), INTENT(IN) ::                                 &
-                          all_tracer_names(n_chemistry_tracers+ n_mode_tracers)
+! names of chemistry tracers
+CHARACTER(LEN=maxlen_fieldname), INTENT(IN) :: chemistry_tracer_names(         &
+                                                   n_chemistry_tracers)
 
-! tracer mass mixing ratios
-REAL, INTENT(IN OUT) :: all_tracers(row_length, rows, model_levels,            &
-                                    n_chemistry_tracers+ n_mode_tracers)
+! names of aerosol tracers
+CHARACTER(LEN=maxlen_fieldname), INTENT(IN) :: mode_tracer_names(n_mode_tracers)
 
+! chemistry tracer mass mixing ratios
+REAL, INTENT(IN OUT) :: chemistry_tracers(row_length, rows,                    &
+                                          model_levels, n_chemistry_tracers)
+! aerosol tracer mass mixing ratio
+REAL, INTENT(IN OUT) :: mode_tracers(row_length, rows,                         &
+                                     model_levels, n_mode_tracers)
 ! 3-D diagnostic array
 REAL, INTENT(IN OUT) :: mode_diags(row_length, rows,                           &
                                    model_levels, n_mode_diags)
@@ -395,10 +383,11 @@ INTEGER :: tid_omp        ! thread id for parallel region
 
 REAL :: a3d_tmp(row_length, rows, model_levels) ! temporary 3D array re-used
 
+
 INTEGER, PARAMETER :: nhet = 2
 ! Number of heterogeneous reaction rates
 
-INTEGER :: nmts
+INTEGER, PARAMETER :: nmts = 1
 ! No. of microphysical sub-steps per DTC
 INTEGER :: nzts
 ! No. of condensation-nucleation competition sub-steps per DTM
@@ -408,7 +397,7 @@ INTEGER :: rainout_on
 ! Switch for whether rainout (nucl. scav.) is on/off
 INTEGER :: imscav_on
 ! Switch for whether impaction scavenging is on/off
-INTEGER :: wetox_on
+INTEGER, PARAMETER :: wetox_on = 1
 ! Switch for whether wet oxidation (cloud processing) is on/off
 INTEGER :: ddepaer_on
 ! Switch for whether aerosol dry deposition is on/off
@@ -419,7 +408,7 @@ INTEGER, PARAMETER :: iso2wetoxbyo3 = 1
 ! Note that this switch is only used if WETOX_IN_AER=1
 ! When code used in UM    , WETOX_IN_AER is always set to 0
 ! When code used in TOMCAT, WETOX_IN_AER is always set to 1
-INTEGER :: cond_on
+INTEGER, PARAMETER :: cond_on = 1
 ! Switch for whether vapour condensation is  on/off
 INTEGER :: nucl_on
 ! Switch for whether binary nucleation is on/off
@@ -429,7 +418,7 @@ INTEGER :: fine_no3_prod_on
 ! Switch to determine whether fine NO3 production is on/off
 INTEGER :: coarse_no3_prod_on
 ! Switch to determine whether coarse NO3 production is on/off
-INTEGER :: coag_on
+INTEGER, PARAMETER :: coag_on = 1
 ! Switch for whether coagulation is on/off
 INTEGER, PARAMETER :: icoag = 1
 ! Switch for KIJ method (1:GLOMAP, 2: M7, 3: UMorig, 4:UMorig MFPP)
@@ -477,6 +466,9 @@ INTEGER, PARAMETER :: interoff = 0
 ! Switch to turn off inter-modal coagulation
 INTEGER, PARAMETER :: idustems = 0
 ! Switch for using Pringle scheme (=1) or AEROCOMdaily (=2)
+INTEGER, PARAMETER :: iagecoagnucl67 = 0
+! Switch to enable(1)/disable(0) ageing of modes 6&7 (insol dust only) and
+! coagulation & nucleation involving those modes
 
 REAL :: dp0                               ! Diam (nm)
 !
@@ -491,9 +483,6 @@ REAL :: y(nmodes)
 ! Molar mass of dry air (kg/mol)
 REAL :: mm_da  ! =avogadro*boltzmann/rgas
 
-! HNO3 uptake coefficient
-REAL :: hno3_uptake_coeff
-
 ! Items for MDT too low/hi check
 REAL :: mdtmin(nmodes, nseg)
 
@@ -503,7 +492,7 @@ INTEGER :: field_size3d            ! size of 3D field
 INTEGER :: i, j, k, l, n, jl, jl2, imode, icp
 ! No of tracers required
 INTEGER :: n_reqd_tracers
-INTEGER :: itra, iaer
+INTEGER :: itra
 
 ! Scaling factor for the in-cloud production rates delso2,delso2_2
 ! to account for removal by precipitation before the cloud
@@ -519,7 +508,7 @@ REAL :: act
 ! Switch for convective rainout (.FALSE. if done with convective transport)
 LOGICAL :: lcvrainout
 ! Switch to turn on the new impaction scavenging scheme for dust
-LOGICAL :: l_dust_mp_slinn_impc_scav
+LOGICAL :: l_dust_slinn_impc_scav
 
 ! Used for debug output
 LOGICAL (KIND=log_small), ALLOCATABLE, SAVE :: mode_tracer_debug(:)
@@ -583,10 +572,6 @@ REAL :: seg_ccn_1(nbox)
 REAL :: seg_ccn_2(nbox)
 ! CCN concentration (acc-sol + cor-sol + Aitsol>35nm drydp)
 REAL :: seg_ccn_3(nbox)
-! CCN concentration (acc-sol + cor-sol + Aitsol/ins>15nm drydp)
-REAL :: seg_ccn_4(nbox)
-! CCN concentration (acc-sol + cor-sol + Aitsol/ins>25nm drydp)
-REAL :: seg_ccn_5(nbox)
 ! CDN concentration
 REAL :: seg_cdn(nbox)
 ! Liquid Cloud fraction
@@ -831,7 +816,7 @@ END IF
 
 ! Set whether or not wet deposition (nucleation and impaction scavenging) of
 ! aerosols is on
-IF (glomap_config%l_aero_rainout) THEN
+IF (glomap_config%l_rainout) THEN
   rainout_on = 1
 ELSE
   rainout_on = 0
@@ -842,8 +827,8 @@ ELSE
   imscav_on = 0
 END IF
 IF (firstcall .AND. verbose > 0) THEN
-  WRITE(umMessage, '(A27,L6,I5)') 'L_AERO_RAINOUT,RAINOUT_ON=',                &
-                                 glomap_config%l_aero_rainout, rainout_on
+  WRITE(umMessage, '(A22,L6,I5)') 'L_RAINOUT,RAINOUT_ON=',                     &
+                                 glomap_config%l_rainout, rainout_on
   CALL umPrint(umMessage, src='ukca_aero_ctl')
   WRITE(umMessage, '(A24,L6,I5)') 'L_IMPC_SCAV,IMSCAV_ON=',                    &
                                  glomap_config%l_impc_scav, imscav_on
@@ -868,13 +853,13 @@ END IF
 
 ! If new Slinn impaction scavenging scheme is on for dust then turn on flag
 ! (input to UKCA_AERO_STEP) and initialise scavenging arrays
-l_dust_mp_slinn_impc_scav = glomap_config%l_dust_mp_slinn_impc_scav
+l_dust_slinn_impc_scav = glomap_config%l_dust_slinn_impc_scav
 IF (firstcall .AND. verbose > 0) THEN
-  WRITE(umMessage, '(A27,L7)') 'L_DUST_MP_SLINN_IMPC_SCAV=',                   &
-                               glomap_config%l_dust_mp_slinn_impc_scav
+  WRITE(umMessage, '(A24,L7)') 'L_DUST_SLINN_IMPC_SCAV=',                      &
+                               glomap_config%l_dust_slinn_impc_scav
   CALL umPrint(umMessage, src='ukca_aero_ctl')
 END IF
-IF (l_dust_mp_slinn_impc_scav) CALL ukca_impc_scav_dust_init(verbose)
+IF (l_dust_slinn_impc_scav) CALL ukca_impc_scav_dust_init(verbose)
 
 ! Set IEXTRA_CHECKS to control checking for unacceptable MDT values
 ! With IEXTRA_CHECKS = 0, code in UKCA_AERO_CTL checks that mdt is above
@@ -890,20 +875,6 @@ IF (l_dust_mp_slinn_impc_scav) CALL ukca_impc_scav_dust_init(verbose)
 ! is called from UKCA_COAGWITHNUCL to check that mdt remains with upper and
 ! lower limits with nd and md reset to their defaults for exceptions.
 iextra_checks = 2
-! set NMTS depending on input settings
-nmts = 1
-#if defined(LFRIC)
-IF (glomap_config%i_mode_setup == 6 .AND.                                      &
-     .NOT. glomap_config%l_dust_mp_ageing) THEN
-  ! In principle, the microphysics is not required under these settings, so
-  ! setting nmts=0 excludes the microphysics loop in aero_step.
-  ! However, there are some checks applied as part of this loop. These checks
-  ! are not required in LFRic because they happen as part of the glomap_clim
-  ! interface, whereas they are required in the UM
-  nmts = 0
-END IF
-#endif
-
 ! set NZTS according to i_mode_nzts setting
 nzts = glomap_config%i_mode_nzts
 IF (firstcall .AND. verbose > 0) THEN
@@ -927,15 +898,12 @@ IF (firstcall .AND. verbose > 0) THEN
 END IF
 !
 ! set ACT according to mode_activation_dryr setting
-act = rmdi
 IF (ABS(glomap_config%mode_activation_dryr - rmdi) < EPSILON(0.0)) THEN
-  IF (ichem == 1) THEN
-    cmessage = ' mode_activation_dryr has not been set'
-    errcode = 1
-    WRITE(umMessage, '(A40)') cmessage
-    CALL umPrint(umMessage, src='ukca_aero_ctl')
-    CALL ereport('UKCA_AERO_CTL', errcode, cmessage)
-  END IF
+  cmessage = ' mode_activation_dryr has not been set'
+  errcode = 1
+  WRITE(umMessage, '(A40)') cmessage
+  CALL umPrint(umMessage, src='ukca_aero_ctl')
+  CALL ereport('UKCA_AERO_CTL', errcode, cmessage)
 ELSE
   act = glomap_config%mode_activation_dryr*1.0e-9 ! convert nm to m
 END IF
@@ -971,20 +939,6 @@ IF (glomap_config%l_mode_bln_on) THEN
 ELSE
   bln_on = 0 ! BLN
 END IF
-
-! Turn off wet oxidation, condensation and coagulation
-! if chemistry is off reflecting that the only aerosol
-! scheme that uses this configuration is 2-mode passive
-! dust
-IF (ichem == 1) THEN
-  wetox_on = 1
-  cond_on = 1
-  coag_on = 1
-ELSE
-  wetox_on = 0
-  cond_on = 0
-  coag_on = 0
-END IF
 !
 IF (firstcall .AND. verbose > 0) THEN
   WRITE(umMessage, '(A16,2I6)') 'NUCL_ON,BLN_ON=', nucl_on,bln_on
@@ -994,7 +948,6 @@ IF (firstcall .AND. verbose > 0) THEN
 END IF
 
 ! Set whether nitrate emissions are handled here
-hno3_uptake_coeff = glomap_config%hno3_uptake_coeff
 IF (glomap_config%l_no3_prod_in_aero_step .AND.                                &
     glomap_config%l_ukca_fine_no3_prod) THEN
   fine_no3_prod_on = 1
@@ -1012,12 +965,10 @@ IF (firstcall .AND. verbose > 0) THEN
   CALL umPrint(umMessage, src='ukca_aero_ctl')
   WRITE(umMessage, '(A22,I6)') 'COARSE_NO3_PROD_ON = ', coarse_no3_prod_on
   CALL umPrint(umMessage, src='ukca_aero_ctl')
-  WRITE(umMessage, '(A22,E15.4)') 'HNO3_UPTAKE_COEFF = ', hno3_uptake_coeff
-  CALL umPrint(umMessage, src='ukca_aero_ctl')
 END IF
 
 !
-dtm = dtc/MAX(REAL(nmts),1.0)
+dtm = dtc/REAL(nmts)
 dtz = dtm/REAL(nzts)
 field_size = row_length*rows
 field_size3d = field_size*model_levels
@@ -1134,33 +1085,27 @@ IF (verbose > 1) THEN
     CALL umPrint(umMessage, src='ukca_aero_ctl')
   END IF
 
-  IF (ichem == 1) THEN
-    DO l = 1, MIN(2, model_levels)            ! model_levels
-      DO j = 1, n_chemistry_tracers
-        WRITE(umMessage, '(A8,I4,A10,I4,A10)') 'Level: ', l, ' Tracer: ', j,   &
-                                                             all_tracer_names(j)
-        CALL umPrint(umMessage, src='ukca_aero_ctl')
-        WRITE(umMessage, '(A20,3E12.3)') 'chemistry_tracers: ',                &
-                                    MINVAL(all_tracers(:, :, l, j)),           &
-                                    MAXVAL(all_tracers(:, :, l, j)),           &
-                                    SUM(all_tracers(:, :, l, j))/              &
-                                    REAL(SIZE(all_tracers(:, :, l, j)))
-        CALL umPrint(umMessage, src='ukca_aero_ctl')
-      END DO
-    END DO
-  END IF
   DO l = 1, MIN(2, model_levels)            ! model_levels
+    DO j = 1, n_chemistry_tracers
+      WRITE(umMessage, '(A8,I4,A10,I4,A10)') 'Level: ', l, ' Tracer: ', j,     &
+                                             chemistry_tracer_names(j)
+      CALL umPrint(umMessage, src='ukca_aero_ctl')
+      WRITE(umMessage, '(A20,3E12.3)') 'chemistry_tracers: ',                  &
+                                  MINVAL(chemistry_tracers(:, :, l, j)),       &
+                                  MAXVAL(chemistry_tracers(:, :, l, j)),       &
+                                  SUM(chemistry_tracers(:, :, l, j))/          &
+                                  REAL(SIZE(chemistry_tracers(:, :, l, j)))
+      CALL umPrint(umMessage, src='ukca_aero_ctl')
+    END DO
     DO j = 1, n_mode_tracers
       IF (mode_tracer_debug(j)) THEN
-        iaer = n_chemistry_tracers + j
         WRITE(umMessage, '(A8,I4,A10,I4,A10)') 'Level: ', l,' Tracer: ', j,    &
-                                                          all_tracer_names(iaer)
+                                               mode_tracer_names(j)
         CALL umPrint(umMessage, src='ukca_aero_ctl')
         WRITE(umMessage, '(A18,3E12.3)') 'mode_tracers: ',                     &
-                MINVAL(all_tracers(:, :, l, iaer)),                            &
-                MAXVAL(all_tracers(:, :, l, iaer)),                            &
-                SUM(all_tracers(:, :, l, iaer)) /                              &
-                REAL(SIZE(all_tracers(:, :, l, iaer)))
+                MINVAL(mode_tracers(:, :, l, j)),                              &
+                MAXVAL(mode_tracers(:, :, l, j)),                              &
+                SUM(mode_tracers(:, :, l,j))/REAL(SIZE(mode_tracers(:, :, l,j)))
         CALL umPrint(umMessage, src='ukca_aero_ctl')
       END IF
     END DO
@@ -1275,23 +1220,23 @@ END IF
 ! OpenMP parallel region starts here (loop later around IK segments)
 !
 !$OMP PARALLEL  DEFAULT(NONE)                                                  &
-!$OMP          SHARED(a3d_tmp, act, all_ntp, avogadro, bln_on, boltzmann,      &
-!$OMP all_tracers, cloud_frac, cloud_liq_frac, cloud_liq_wat,                  &
-!$OMP n_chemistry_tracers, component, crain, csnow,                            &
+!$OMP          SHARED(a3d_tmp, act, all_ntp, bln_on,                           &
+!$OMP chemistry_tracers, cloud_frac, cloud_liq_frac, cloud_liq_wat,            &
+!$OMP component, crain, csnow,                                                 &
 !$OMP ddepaer_on, delso2_dry_oh, delso2_wet_h2o2, delso2_wet_o3,               &
 !$OMP drain, drydiam, dryox_in_aer, dsnow, dtc, dtm, dtz,                      &
 !$OMP firstcall, glomap_config, glomap_variables,                              &
-!$OMP iactmethod, ibln, iextra_checks, imscav_on, inucscav,                    &
-!$OMP jpctr, l_dust_mp_slinn_impc_scav, l_ukca_cmip6_diags, l_ukca_mode_diags, &
+!$OMP iactmethod, ibln, iextra_checks, imscav_on, inucscav, jpctr,             &
+!$OMP l_dust_slinn_impc_scav, l_ukca_cmip6_diags, l_ukca_mode_diags,           &
 !$OMP l_ukca_pm_diags, land_fraction, lbase, lcvrainout,                       &
 !$OMP log_sigmag, lscat_zhang,                                                 &
 !$OMP mass, mdtmin, mdwat_diag, mfrac_0, mh2o2f, mh2so4, mlo,                  &
 !$OMP mm, mm_da, mm_gas, mmid, mmr_index,                                      &
-!$OMP mode, mode_diags, model_levels, modesol, mox,                            &
+!$OMP mode, mode_diags, mode_tracers, model_levels, modesol, mox,              &
 !$OMP msec_org, msec_orgi, msotwo,                                             &
 !$OMP n_h2o2, n_h2so4, n_merge_3d, n_o3, n_sec_org, n_sec_org_i, n_so2,        &
 !$OMP n_hono2, n_nh3, mhno3, mnh3,                                             &
-!$OMP nadvg, nbadmdt_3d, nbox, nbox_s, nbudaer, nchemg, ichem, ncol_s, ncp,    &
+!$OMP nadvg, nbadmdt_3d, nbox, nbox_s, nbudaer, nchemg, ncol_s, ncp,           &
 !$OMP nmasddepsunucsol, nmasddepsuaitsol, nmasddepsuaccsol, nmasddepsucorsol,  &
 !$OMP nmasddepssaccsol, nmasddepsscorsol, nmasddepbcaitsol, nmasddepbcaccsol,  &
 !$OMP nmasddepbccorsol, nmasddepbcaitins, nmasddepocnucsol, nmasddepocaitsol,  &
@@ -1350,34 +1295,24 @@ END IF
 !$OMP nmascoagnnintr34, nmasmergnnintr34,                                      &
 !$OMP nmasprimntaitsol, nmasprimntaccsol,nmasprimntcorsol, nmasprimnhaitsol,   &
 !$OMP nmasprimnhaccsol, nmasprimnhcorsol,nmascondnnaccsol, nmascondnncorsol,   &
-!$OMP nmasddepmpaitins, nmasddepmpaccins, nmasddepmpcorins, nmasddepmpaitsol,  &
-!$OMP nmasddepmpaccsol, nmasddepmpcorsol, nmasnuscmpaitins, nmasnuscmpaccins,  &
-!$OMP nmasnuscmpcorins, nmasnuscmpaitsol, nmasnuscmpaccsol, nmasnuscmpcorsol,  &
-!$OMP nmasimscmpaitins, nmasimscmpaccins, nmasimscmpcorins, nmasimscmpaitsol,  &
-!$OMP nmasimscmpaccsol, nmasimscmpcorsol, nmasprocmpintr23, nmascoagmpintr23,  &
-!$OMP nmascoagmpintr24, nmascoagmpintr34, nmascoagmpintr53, nmascoagmpintr54,  &
-!$OMP nmascoagmpintr64, nmasagedmpintr52, nmasagedmpintr63, nmasagedmpintr74,  &
-!$OMP nmasmergmpintr23, nmasmergmpintr34, nmasddepmpsupins, nmasnuscmpsupins,  &
-!$OMP nmasimscmpsupins, nmasagedmpintr84,                                      &
 !$OMP nmax_mode_diags,nmr_index,nucl_on, nseg,nukca_d1items,                   &
-!$OMP wetox_on, cond_on, coag_on,                                              &
-!$OMP fine_no3_prod_on, coarse_no3_prod_on, hno3_uptake_coeff,                 &
-!$OMP num_eps, nmts, nzts, p_bdrs, pres, q,                                    &
+!$OMP fine_no3_prod_on, coarse_no3_prod_on,                                    &
+!$OMP num_eps, nzts, p_bdrs, pres, q,                                          &
 !$OMP rainout_on, rgas, rh3d, rh3d_clr, root2, row_length, rows,               &
 !$OMP sea_ice_frac, scale_delso2, sigmag, stride_s, temp, u_s,                 &
 !$OMP ukca_config, ukcaD1codes, verbose, verbose_local,                        &
 !$OMP wetdp_diag, wetox_in_aer, z0m, z_half_alllevs, zbl)                      &
 !$OMP     PRIVATE(cmessage, dp0, errcode,                                      &
 !$OMP             ifirst, i, i_end, i_end_cp, i_start, i_start_cp,             &
-!$OMP             ic, icp, ik, itra, iaer, imode, j, jl, jl2, jv, k,           &
+!$OMP             ic, icp, ik, itra, imode, j, jl, jl2, jv, k,                 &
 !$OMP             l, lb, logic, logic1, logic2, n, ncs, nbs, nbs_index,        &
 !$OMP             seg_aird, seg_airdm3, seg_autoconv1d, seg_bud_aer_mas,       &
-!$OMP             seg_ccn_1, seg_ccn_2, seg_ccn_3, seg_ccn_4, seg_ccn_5,       &
-!$OMP             seg_cdn,seg_clf, seg_clwc, seg_cn_3nm, seg_craing,           &
-!$OMP             seg_craing_up,seg_csnowg, seg_delso2, seg_delso2_2,          &
-!$OMP             seg_draing,seg_drydp, seg_dsnowg, seg_dvisc, seg_dvol,       &
-!$OMP             seg_erf_arg,seg_erfterm, seg_fac, seg_fconv_conv,            &
-!$OMP             seg_height,seg_het_rates, seg_htpblg, seg_iarr, seg_ilscat,  &
+!$OMP             seg_ccn_1, seg_ccn_2, seg_ccn_3, seg_cdn, seg_clf,           &
+!$OMP             seg_clwc, seg_cn_3nm, seg_craing, seg_craing_up,             &
+!$OMP             seg_csnowg, seg_delso2, seg_delso2_2, seg_draing,            &
+!$OMP             seg_drydp, seg_dsnowg, seg_dvisc, seg_dvol, seg_erf_arg,     &
+!$OMP             seg_erfterm, seg_fac, seg_fconv_conv, seg_height,            &
+!$OMP             seg_het_rates, seg_htpblg, seg_iarr, seg_ilscat,             &
 !$OMP             seg_jlabove, seg_karr, seg_land_frac, seg_larr, seg_lday,    &
 !$OMP             seg_lowcloud, seg_lwc, seg_md, seg_mdt, seg_mdtfixflag,      &
 !$OMP             seg_mdtfixsink, seg_mdwat, seg_mfpa, seg_n_merge_1d,         &
@@ -1711,7 +1646,7 @@ DO ik = 1, nseg
     ! .. set h2o2 when required
     IF (mh2o2f  > 0 .AND. mm_gas(mh2o2f) > 1e-3 ) THEN
       CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                   &
-                       all_tracers(1, 1, 1, n_h2o2), seg_v1d_tmp(1))
+                       chemistry_tracers(1, 1, 1, n_h2o2), seg_v1d_tmp(1))
       i_start = nbs * (mh2o2f - 1)
       DO jl = 1, nbs
         seg_s0(i_start + jl) = seg_sm(jl) * (mm_da / mm_gas(mh2o2f)) *         &
@@ -1729,7 +1664,7 @@ DO ik = 1, nseg
     ! .. set O3
     IF (mox > 0 .AND. mm_gas(mox) > 1e-3 ) THEN
       CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                   &
-                       all_tracers(1, 1, 1, n_o3), seg_v1d_tmp(1))
+                       chemistry_tracers(1, 1, 1, n_o3), seg_v1d_tmp(1))
       DO jl = 1, nbs
         seg_zo3(jl) = seg_sm(jl) * (mm_da / mm_gas(mox)) * seg_v1d_tmp(jl)
       END DO
@@ -1744,7 +1679,7 @@ DO ik = 1, nseg
     ! .. SO2 mmr in kg[SO2]/kg[dryair]
     IF (msotwo > 0 .AND. mm_gas(msotwo) > 1e-3) THEN
       CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                   &
-                       all_tracers(1, 1, 1, n_so2), seg_v1d_tmp(1))
+                       chemistry_tracers(1, 1, 1, n_so2), seg_v1d_tmp(1))
       i_start = nbs * (msotwo - 1)
       DO jl = 1, nbs
         seg_s0(i_start + jl) = seg_sm(jl) * (mm_da / mm_gas(msotwo)) *         &
@@ -1764,29 +1699,42 @@ DO ik = 1, nseg
 
   IF (mh2so4   > 0) THEN
     CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                     &
-                     all_tracers(1, 1, 1, n_h2so4), seg_v1d_tmp(1))
+                     chemistry_tracers(1, 1, 1, n_h2so4), seg_v1d_tmp(1))
     i_start = nbs * (mh2so4 - 1)
     DO jl = 1, nbs
       seg_s0(i_start + jl) = seg_sm(jl) * (mm_da / mm_gas(mh2so4)) *           &
                              seg_v1d_tmp(jl)
     END DO
+  ELSE
+    errcode = 1
+    cmessage = 'MH2SO4 <= 0'
+    WRITE(umMessage, '(A20,I6)') cmessage, ' MH2SO4 = ', mh2so4
+    CALL umPrint(umMessage, src='ukca_aero_ctl')
+    CALL ereport('UKCA_AERO_CTL', errcode, cmessage)
   END IF
 
   ! .. Secondary Organic tracer mmr in kg[Sec_Org]/kg[dryair]
   IF (msec_org > 0) THEN
     CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                     &
-                     all_tracers(1, 1, 1, n_sec_org), seg_v1d_tmp(1))
+                     chemistry_tracers(1, 1, 1, n_sec_org), seg_v1d_tmp(1))
     i_start = nbs * (msec_org - 1)
     DO jl = 1, nbs
       seg_s0(i_start + jl) = seg_sm(jl) * (mm_da / mm_gas(msec_org)) *         &
                              seg_v1d_tmp(jl)
     END DO
+  ELSE
+     ! may not have Sec_Org tracer - e.g. StratAer
+    errcode = -1
+    cmessage = 'msec_org <= 0'
+    WRITE(umMessage, '(A20,I6)') cmessage, ' msec_org = ', msec_org
+    CALL umPrint(umMessage, src='ukca_aero_ctl')
+    CALL ereport('UKCA_AERO_CTL', errcode, cmessage)
   END IF
 
   ! .. Secondary Organic tracer from isoprene mmr in kg[SEC_ORG I]/kg[dryair]
   IF (msec_orgi > 0) THEN
     CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                     &
-                     all_tracers(1, 1, 1, n_sec_org_i), seg_v1d_tmp(1))
+                     chemistry_tracers(1, 1, 1, n_sec_org_i), seg_v1d_tmp(1))
     i_start = nbs * (msec_orgi - 1)
     DO jl = 1, nbs
       seg_s0(i_start + jl) = seg_sm(jl) * (mm_da / mm_gas(msec_orgi)) *        &
@@ -1798,17 +1746,16 @@ DO ik = 1, nseg
   !                  coarse NO3 off via coarse_no3_prod_on
   IF (mhno3 > 0) THEN
     CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                     &
-                     all_tracers(1, 1, 1, n_hono2), seg_v1d_tmp(1))
+                     chemistry_tracers(1, 1, 1, n_hono2), seg_v1d_tmp(1))
     i_start = nbs * (mhno3 - 1)
     DO jl = 1, nbs
       seg_s0(i_start + jl) = seg_sm(jl) * (mm_da / mm_gas(mhno3)) *            &
                              seg_v1d_tmp(jl)
     END DO
   END IF
-
   IF (mnh3 > 0) THEN
     CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                     &
-                     all_tracers(1, 1, 1, n_nh3), seg_v1d_tmp(1))
+                     chemistry_tracers(1, 1, 1, n_nh3), seg_v1d_tmp(1))
     i_start = nbs * (mnh3 - 1)
     DO jl = 1, nbs
       seg_s0(i_start + jl) = seg_sm(jl) * (mm_da / mm_gas(mnh3)) *             &
@@ -1830,9 +1777,9 @@ DO ik = 1, nseg
       seg_mdtfixsink(jl2) = 0.0
     END DO
     IF (mode(imode)) THEN
-      iaer = n_chemistry_tracers + nmr_index(imode) - ifirst + 1
+      itra = nmr_index(imode) - ifirst + 1
       CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                   &
-                       all_tracers(1, 1, 1, iaer), seg_tr_rs(1))
+                       mode_tracers(1, 1, 1, itra), seg_tr_rs(1))
       DO jl = 1, nbs
         ! Set tr_rs to zero if negative
         seg_tr_rs(jl) = MAX(0.0, seg_tr_rs(jl))
@@ -1843,9 +1790,9 @@ DO ik = 1, nseg
       DO icp = 1, ncp
         IF (component(imode, icp)) THEN
           i_start_cp = (icp - 1) * nmodes * nbs
-          iaer = n_chemistry_tracers + mmr_index(imode, icp) - ifirst + 1
+          itra = mmr_index(imode, icp) - ifirst + 1
           CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,               &
-                           all_tracers(1, 1, 1, iaer), seg_tr_rs(1))
+                           mode_tracers(1, 1, 1, itra), seg_tr_rs(1))
 
           DO jl = 1, nbs
             jl2 = nbs_index(imode - 1) + jl
@@ -1965,15 +1912,13 @@ DO ik = 1, nseg
   !
   IF (verbose >= 2) THEN
 
-    IF (ichem == 1) THEN
-      DO itra = 1, nadvg
-        CALL select_array_segment(nbs, 1, itra, i_start, i_end)
-        WRITE(umMessage, '(A10,I4,2E12.3)') 'S0 : ',itra,                      &
-                                            MINVAL(seg_s0(i_start:i_end)),     &
-                                            MAXVAL(seg_s0(i_start:i_end))
-        CALL umPrint(umMessage, src='ukca_aero_ctl')
-      END DO
-    END IF
+    DO itra = 1, nadvg
+      CALL select_array_segment(nbs, 1, itra, i_start, i_end)
+      WRITE(umMessage, '(A10,I4,2E12.3)') 'S0 : ',itra,                        &
+                                          MINVAL(seg_s0(i_start:i_end)),       &
+                                          MAXVAL(seg_s0(i_start:i_end))
+      CALL umPrint(umMessage, src='ukca_aero_ctl')
+    END DO
 
     DO imode = 1, nmodes
       IF (mode(imode)) THEN
@@ -2044,8 +1989,6 @@ DO ik = 1, nseg
     CALL umPrint(umMessage, src='ukca_aero_ctl')
     WRITE(umMessage, '(A15,I4)') 'COARSE_NO3_ON=', coarse_no3_prod_on
     CALL umPrint(umMessage, src='ukca_aero_ctl')
-    WRITE(umMessage, '(A19,E15.4)') 'HNO3_UPTAKE_COEFF=', hno3_uptake_coeff
-    CALL umPrint(umMessage, src='ukca_aero_ctl')
     WRITE(umMessage, '(A15,I4)') 'COAG_ON=', coag_on
     CALL umPrint(umMessage, src='ukca_aero_ctl')
     WRITE(umMessage, '(A15,I4)') 'ICOAG=', icoag
@@ -2070,8 +2013,8 @@ DO ik = 1, nseg
     CALL umPrint(umMessage, src='ukca_aero_ctl')
     WRITE(umMessage, '(A12,L7)') 'lcvrainout=', lcvrainout
     CALL umPrint(umMessage, src='ukca_aero_ctl')
-    WRITE(umMessage, '(A23,L7)') 'l_dust_mp_slinn_impc_scav=',                 &
-                                  l_dust_mp_slinn_impc_scav
+    WRITE(umMessage, '(A23,L7)') 'l_dust_slinn_impc_scav=',                    &
+                                 l_dust_slinn_impc_scav
     CALL umPrint(umMessage, src='ukca_aero_ctl')
     WRITE(umMessage, '(A15,I4)') 'VERBOSE=', verbose
     CALL umPrint(umMessage, src='ukca_aero_ctl')
@@ -2101,10 +2044,10 @@ DO ik = 1, nseg
                       ddepaer_on, sedi_on, iso2wetoxbyo3, dryox_in_aer,        &
                       wetox_in_aer, seg_delso2, seg_delso2_2,                  &
                       cond_on, nucl_on, coag_on, bln_on, icoag, imerge,        &
-                      fine_no3_prod_on, coarse_no3_prod_on, hno3_uptake_coeff, &
+                      fine_no3_prod_on, coarse_no3_prod_on,                    &
                       ifuchs, idcmfp, icondiam, ibln, i_nuc_method,            &
-                      iactmethod, iddepaer, inucscav, ichem,                   &
-                      lcvrainout, l_dust_mp_slinn_impc_scav, verbose_local,    &
+                      iagecoagnucl67, iactmethod, iddepaer, inucscav,          &
+                      lcvrainout, l_dust_slinn_impc_scav, verbose_local,       &
                       checkmd_nd, intraoff, interoff,                          &
                       seg_s0_dot_condensable, seg_lwc,seg_clwc, seg_pvol,      &
                       seg_pvol_wat, seg_jlabove, seg_ilscat, seg_n_merge_1d,   &
@@ -2123,7 +2066,7 @@ DO ik = 1, nseg
                           seg_sm(jl)
       END DO
       CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                    &
-                      seg_v1d_tmp(1:nbs), all_tracers(1, 1, 1, n_h2o2))
+                      seg_v1d_tmp(1:nbs), chemistry_tracers(1, 1, 1, n_h2o2))
     END IF
     IF (msotwo > 0) THEN
       ! .. update gas phase SO2 mmr following aqueous phase oxidation
@@ -2133,7 +2076,7 @@ DO ik = 1, nseg
                           (mm_gas(msotwo) / mm_da)
       END DO
       CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                    &
-                      seg_v1d_tmp(1:nbs), all_tracers(1, 1, 1, n_so2))
+                      seg_v1d_tmp(1:nbs), chemistry_tracers(1, 1, 1, n_so2))
     END IF
   END IF
 
@@ -2145,7 +2088,7 @@ DO ik = 1, nseg
                         (mm_gas(mh2so4) / mm_da)
     END DO
     CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                      &
-                    seg_v1d_tmp(1:nbs), all_tracers(1, 1, 1, n_h2so4))
+                    seg_v1d_tmp(1:nbs), chemistry_tracers(1, 1, 1, n_h2so4))
   END IF
 
   IF (msec_org > 0) THEN
@@ -2156,7 +2099,7 @@ DO ik = 1, nseg
                         (mm_gas(msec_org)/mm_da)
     END DO
     CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                      &
-                    seg_v1d_tmp(1:nbs), all_tracers(1, 1, 1, n_sec_org))
+                    seg_v1d_tmp(1:nbs), chemistry_tracers(1, 1, 1, n_sec_org))
   END IF
 
   IF (msec_orgi > 0) THEN
@@ -2168,7 +2111,7 @@ DO ik = 1, nseg
     END DO
     CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                      &
                     seg_v1d_tmp(1:nbs),                                        &
-                    all_tracers(1, 1, 1, n_sec_org_i))
+                    chemistry_tracers(1, 1, 1, n_sec_org_i))
   END IF
 
   IF (mhno3   > 0) THEN
@@ -2179,7 +2122,7 @@ DO ik = 1, nseg
                         (mm_gas(mhno3) / mm_da)
     END DO
     CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                      &
-                    seg_v1d_tmp(1:nbs), all_tracers(1, 1, 1, n_hono2))
+                    seg_v1d_tmp(1:nbs), chemistry_tracers(1, 1, 1, n_hono2))
   END IF
 
   IF (mnh3   > 0) THEN
@@ -2190,7 +2133,7 @@ DO ik = 1, nseg
                         (mm_gas(mnh3) / mm_da)
     END DO
     CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                      &
-                    seg_v1d_tmp(1:nbs), all_tracers(1, 1, 1, n_nh3))
+                    seg_v1d_tmp(1:nbs), chemistry_tracers(1, 1, 1, n_nh3))
   END IF
 
   ! Set H2O2, O3 and SO2 for aqueous oxidation
@@ -2198,7 +2141,7 @@ DO ik = 1, nseg
     ! .. set h2o2 from h2o2_tracer when required
     IF (mh2o2f  > 0 .AND. mm_gas(mh2o2f) > 1e-3 ) THEN
       CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                   &
-                       all_tracers(1, 1, 1, n_h2o2), seg_v1d_tmp(1))
+                       chemistry_tracers(1, 1, 1, n_h2o2), seg_v1d_tmp(1))
       i_start = nbs * (mh2o2f - 1)
       DO jl = 1, nbs
         seg_s0(i_start + jl) = seg_sm(jl) * (mm_da / mm_gas(mh2o2f)) *         &
@@ -2216,7 +2159,7 @@ DO ik = 1, nseg
     ! .. set O3 from O3_tracer
     IF (mox > 0 .AND. mm_gas(mox) > 1e-3 ) THEN
       CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                   &
-                       all_tracers(1, 1, 1, n_o3), seg_v1d_tmp(1))
+                       chemistry_tracers(1, 1, 1, n_o3), seg_v1d_tmp(1))
       DO jl = 1, nbs
         seg_zo3(jl) = seg_sm(jl) * (mm_da / mm_gas(mox)) * seg_v1d_tmp(jl)
       END DO
@@ -2230,7 +2173,7 @@ DO ik = 1, nseg
 
     IF (msotwo > 0 .AND. mm_gas(msotwo) > 1e-3) THEN
       CALL extract_seg(lb, ncs, nbs, stride_s, model_levels,                   &
-                       all_tracers(1, 1, 1, n_so2), seg_v1d_tmp(1))
+                       chemistry_tracers(1, 1, 1, n_so2), seg_v1d_tmp(1))
       i_start = nbs * (msotwo - 1)
       DO jl = 1, nbs
         seg_s0(i_start + jl) = seg_sm(jl) * (mm_da / mm_gas(msotwo)) *         &
@@ -2255,13 +2198,13 @@ DO ik = 1, nseg
 
   DO imode = 1, nmodes
     IF (mode(imode)) THEN
-      iaer = n_chemistry_tracers + nmr_index(imode) - ifirst + 1
+      itra = nmr_index(imode) - ifirst + 1
       ! .. update aerosol no. conc. following aerosol microphysics
       DO jl = 1, nbs
         seg_v1d_tmp(jl) = (seg_nd(nbs_index(imode - 1) + jl) / seg_aird(jl))
       END DO
       CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                    &
-                      seg_v1d_tmp(1:nbs), all_tracers(1, 1, 1, iaer) )
+                      seg_v1d_tmp(1:nbs), mode_tracers(1, 1, 1, itra) )
       DO icp = 1, ncp
         IF (component(imode,icp)) THEN
           i_start_cp = (icp - 1) * nmodes * nbs
@@ -2276,9 +2219,9 @@ DO ik = 1, nseg
                                 seg_aird(jl) )
           END DO
 
-          iaer = n_chemistry_tracers + mmr_index(imode,icp) - ifirst + 1
+          itra = mmr_index(imode,icp) - ifirst + 1
           CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_v1d_tmp(1:nbs), all_tracers(1, 1, 1, iaer) )
+                          seg_v1d_tmp(1:nbs), mode_tracers(1, 1, 1, itra) )
         END IF
       END DO ! loop over cpts
 
@@ -2308,8 +2251,6 @@ DO ik = 1, nseg
     seg_cn_3nm(jl) = 0.0
     seg_ccn_2(jl)  = 0.0
     seg_ccn_3(jl)  = 0.0
-    seg_ccn_4(jl)  = 0.0
-    seg_ccn_5(jl)  = 0.0
   END DO
 
   DO imode = 1, nmodes
@@ -2344,34 +2285,9 @@ DO ik = 1, nseg
           !
         END DO
       END IF
-      DO jl = 1, nbs
-        jl2 = nbs_index(imode - 1) + jl
-
-        ! For CCN_4 take CCN for particles > 15nm dry radius,
-        ! including insoluble
-
-        dp0 = 30.0e-9
-        seg_erf_arg(jl) = LOG(dp0 / seg_drydp(jl2)) /                          &
-                          (root2 * log_sigmag(imode))
-        seg_erfterm(jl) = 0.5 * seg_nd(jl2) * (1.0 - umErf(seg_erf_arg(jl)))
-        seg_ccn_4(jl) = seg_ccn_4(jl) + seg_erfterm(jl)
-
-        ! For CCN_5 take CCN for particles > 25nm dry radius,
-        ! including insoluble
-
-        dp0 = 50.0e-9
-        seg_erf_arg(jl) = LOG(dp0 / seg_drydp(jl2)) /                          &
-                          (root2 * log_sigmag(imode))
-        seg_erfterm(jl) = 0.5 * seg_nd(jl2) * (1.0 - umErf(seg_erf_arg(jl)))
-        seg_ccn_5(jl) = seg_ccn_5(jl) + seg_erfterm(jl)
-        !
-      END DO
     END IF
   END DO
 
-#if !defined(LFRIC)
-  ! This code is not required in LFRic, because the jones cdnc is handled
-  ! as part of the glomap_clim interface
   !----------------------------------------------------
   CALL ukca_cdnc_jones(nbs, act, seg_drydp, seg_nd,                            &
                        glomap_variables, seg_ccn_1, seg_cdn)
@@ -2381,24 +2297,18 @@ DO ik = 1, nseg
   ! Update DRYDP and DVOL after AERO_STEP and updation of MD
   CALL ukca_calc_drydiam(nbs, glomap_variables,                                &
                          seg_nd, seg_md, seg_mdt, seg_drydp, seg_dvol)
-#else
-  seg_ccn_1 = 0.0
-  seg_cdn = 0.0
-#endif
 
   IF (verbose > 1) THEN
 
     WRITE(umMessage, '(A30)') 'AFTER CALL TO UKCA_AERO_STEP'
     CALL umPrint(umMessage, src='ukca_aero_ctl')
-    IF (ichem == 1) THEN
-      DO itra = 1, nadvg
-        CALL select_array_segment(nbs, 1, itra, i_start, i_end)
-        WRITE(umMessage, '(A10,I4,2E12.3)') 'S0 : ', itra,                     &
-                                            MINVAL(seg_s0(i_start:i_end)),     &
-                                            MAXVAL(seg_s0(i_start:i_end))
-        CALL umPrint(umMessage, src='ukca_aero_ctl')
-      END DO
-    END IF
+    DO itra = 1, nadvg
+      CALL select_array_segment(nbs, 1, itra, i_start, i_end)
+      WRITE(umMessage, '(A10,I4,2E12.3)') 'S0 : ', itra,                       &
+                                          MINVAL(seg_s0(i_start:i_end)),       &
+                                          MAXVAL(seg_s0(i_start:i_end))
+      CALL umPrint(umMessage, src='ukca_aero_ctl')
+    END DO
     DO imode = 1, nmodes
       IF (mode(imode)) THEN
         CALL select_array_segment(nbs, 1, imode, i_start, i_end)
@@ -2486,22 +2396,13 @@ DO ik = 1, nseg
   IF (L_ukca_mode_diags) THEN  ! fill 3D array
     k = 0
     DO n = 1, nukca_d1items
-
-      IF (firstcall .AND. verbose > 0 ) THEN
-        WRITE(umMessage, '(A,3I6)') 'About to set mode diagnostics for'//      &
-             ' N, k, item=', ukcaD1codes(n)%section, k, ukcaD1codes(n)%item
-        CALL umPrint(umMessage, src='ukca_aero_ctl')
-      END IF
-
       IF (ukcaD1codes(n)%section == stashcode_glomap_sec .AND.                 &
           ((ukcaD1codes(n)%item >= item1_mode_diags .AND.                      &
             ukcaD1codes(n)%item <= item1_mode_diags+nmax_mode_diags-1) .OR.    &
            (ukcaD1codes(n)%item >= item1_nitrate_diags .AND.                   &
             ukcaD1codes(n)%item <= itemN_nitrate_diags) .OR.                   &
            (ukcaD1codes(n)%item >= item1_dust3mode_diags .AND.                 &
-            ukcaD1codes(n)%item <= itemN_dust3mode_diags) .OR.                 &
-           (ukcaD1codes(n)%item >= item1_microplastic_diags .AND.              &
-            ukcaD1codes(n)%item <= itemN_microplastic_diags)) .AND.            &
+            ukcaD1codes(n)%item <= itemN_dust3mode_diags)) .AND.               &
           ukcaD1codes(n)%item /= imdi) THEN
         k = k + 1
 
@@ -2546,7 +2447,7 @@ DO ik = 1, nseg
         ! sarea1-7 - 416-422
         ! vconc1-7 - 423-429
         ! rhop 1-7 - 430-436
-        ! cnccncdn - 437-441, 700-701
+        ! cnccncdn - 437-441
         ! pvol,wat - 442-468
         ! ACTIVATE - 469-485
         ! plumescav - 486-496
@@ -2592,16 +2493,6 @@ DO ik = 1, nseg
         ! pvol8 DU -- 693
         ! mdt fix mass loss -- 694
         ! mdt fix frequency -- 695
-        ! ***** MICROPLASTICS *****:
-        ! prim MP -- 702-705
-        ! ddep MP -- 706-712
-        ! nusc MP -- 713-719
-        ! imsc MP -- 720-726
-        ! proc MP -- 727
-        ! coag MP -- 728-733
-        ! aged MP -- 734-737
-        ! merg MP -- 738-739
-        ! pvol MP -- 740-746
 
         IF (firstcall .AND. verbose > 0 ) THEN
           WRITE(umMessage, '(A,3I6)') 'About to set mode diagnostics for'//    &
@@ -4237,227 +4128,6 @@ DO ik = 1, nseg
           CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
                           seg_mdtfixflag(nbs_index(7)+1:nbs_index(8)),         &
                           mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+499)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_ccn_4(1:nbs), mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+500)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_ccn_5(1:nbs), mode_diags(1, 1, 1, k))
-          !! MICROPLASTIC DIAGNOSTICS
-        CASE (item1_mode_diags+501:item1_mode_diags+504)
-          !           Do nothing, MP emissions not handled here
-        CASE (item1_mode_diags+505)
-          CALL select_array_segment(nbs, 0, nmasddepmpaitsol, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+506)
-          CALL select_array_segment(nbs, 0, nmasddepmpaccsol, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+507)
-          CALL select_array_segment(nbs, 0, nmasddepmpcorsol, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+508)
-          CALL select_array_segment(nbs, 0, nmasddepmpaitins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+509)
-          CALL select_array_segment(nbs, 0, nmasddepmpaccins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+510)
-          CALL select_array_segment(nbs, 0, nmasddepmpcorins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+511)
-          CALL select_array_segment(nbs, 0, nmasddepmpsupins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+512)
-          CALL select_array_segment(nbs, 0, nmasnuscmpaitsol, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+513)
-          CALL select_array_segment(nbs, 0, nmasnuscmpaccsol, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+514)
-          CALL select_array_segment(nbs, 0, nmasnuscmpcorsol, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+515)
-          CALL select_array_segment(nbs, 0, nmasnuscmpaitins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+516)
-          CALL select_array_segment(nbs, 0, nmasnuscmpaccins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+517)
-          CALL select_array_segment(nbs, 0, nmasnuscmpcorins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+518)
-          CALL select_array_segment(nbs, 0, nmasnuscmpsupins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+519)
-          CALL select_array_segment(nbs, 0, nmasimscmpaitsol, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+520)
-          CALL select_array_segment(nbs, 0, nmasimscmpaccsol, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+521)
-          CALL select_array_segment(nbs, 0, nmasimscmpcorsol, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+522)
-          CALL select_array_segment(nbs, 0, nmasimscmpaitins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+523)
-          CALL select_array_segment(nbs, 0, nmasimscmpaccins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+524)
-          CALL select_array_segment(nbs, 0, nmasimscmpcorins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+525)
-          CALL select_array_segment(nbs, 0, nmasimscmpsupins, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+526)
-          CALL select_array_segment(nbs, 0, nmasprocmpintr23, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+527)
-          CALL select_array_segment(nbs, 0, nmascoagmpintr23, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+528)
-          CALL select_array_segment(nbs, 0, nmascoagmpintr24, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+529)
-          CALL select_array_segment(nbs, 0, nmascoagmpintr34, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+530)
-          CALL select_array_segment(nbs, 0, nmascoagmpintr53, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+531)
-          CALL select_array_segment(nbs, 0, nmascoagmpintr54, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+532)
-          CALL select_array_segment(nbs, 0, nmascoagmpintr64, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+533)
-          CALL select_array_segment(nbs, 0, nmasagedmpintr52, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+534)
-          CALL select_array_segment(nbs, 0, nmasagedmpintr63, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+535)
-          CALL select_array_segment(nbs, 0, nmasagedmpintr74, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+536)
-          CALL select_array_segment(nbs, 0, nmasagedmpintr84, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+537)
-          CALL select_array_segment(nbs, 0, nmasmergmpintr23, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+538)
-          CALL select_array_segment(nbs, 0, nmasmergmpintr34, i_start, i_end)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_bud_aer_mas(i_start:i_end),                      &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+539)
-          CALL select_array_segment(nbs, 1, 2, i_start_cp, i_end_cp,           &
-                                    dim2_len = nmodes, dim3_index = 10)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_pvol(i_start_cp:i_end_cp),                       &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+540)
-          CALL select_array_segment(nbs, 1, 3, i_start_cp, i_end_cp,           &
-                                    dim2_len = nmodes, dim3_index = 10)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_pvol(i_start_cp:i_end_cp),                       &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+541)
-          CALL select_array_segment(nbs, 1, 4, i_start_cp, i_end_cp,           &
-                                    dim2_len = nmodes, dim3_index = 10)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_pvol(i_start_cp:i_end_cp),                       &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+542)
-          CALL select_array_segment(nbs, 1, 5, i_start_cp, i_end_cp,           &
-                                    dim2_len = nmodes, dim3_index = 10)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_pvol(i_start_cp:i_end_cp),                       &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+543)
-          CALL select_array_segment(nbs, 1, 6, i_start_cp, i_end_cp,           &
-                                    dim2_len = nmodes, dim3_index = 10)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_pvol(i_start_cp:i_end_cp),                       &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+544)
-          CALL select_array_segment(nbs, 1, 7, i_start_cp, i_end_cp,           &
-                                    dim2_len = nmodes, dim3_index = 10)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_pvol(i_start_cp:i_end_cp),                       &
-                          mode_diags(1, 1, 1, k))
-        CASE (item1_mode_diags+545)
-          CALL select_array_segment(nbs, 1, 8, i_start_cp, i_end_cp,           &
-                                    dim2_len = nmodes, dim3_index = 10)
-          CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,                &
-                          seg_pvol(i_start_cp:i_end_cp),                       &
-                          mode_diags(1, 1, 1, k))
         CASE DEFAULT
           cmessage = ' Item not found in CASE statement'
           CALL ereport('UKCA_AERO_CTL',UkcaD1codes(n)%item,cmessage)
@@ -4651,11 +4321,6 @@ DO ik = 1, nseg
                 CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
                                 seg_pvol(i_start_cp:i_end_cp),                 &
                                 all_ntp(i)%data_3d(1, 1, 1))
-              CASE (cp_mp)
-                i = name2ntpindex('pvol_mp_ait_sol     ')
-                CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
-                                seg_pvol(i_start_cp:i_end_cp),                 &
-                                all_ntp(i)%data_3d(1, 1, 1))
               CASE DEFAULT
                 cmessage = ' Component not found in RADAER coupling CASE'//    &
                            ' statement'
@@ -4706,11 +4371,6 @@ DO ik = 1, nseg
                                 all_ntp(i)%data_3d(1, 1, 1))
               CASE (cp_so)
                 i = name2ntpindex('pvol_so_acc_sol     ')
-                CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
-                                seg_pvol(i_start_cp:i_end_cp),                 &
-                                all_ntp(i)%data_3d(1, 1, 1))
-              CASE (cp_mp)
-                i = name2ntpindex('pvol_mp_acc_sol     ')
                 CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
                                 seg_pvol(i_start_cp:i_end_cp),                 &
                                 all_ntp(i)%data_3d(1, 1, 1))
@@ -4767,11 +4427,6 @@ DO ik = 1, nseg
                 CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
                                 seg_pvol(i_start_cp:i_end_cp),                 &
                                 all_ntp(i)%data_3d(1, 1, 1))
-              CASE (cp_mp)
-                i = name2ntpindex('pvol_mp_cor_sol     ')
-                CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
-                                seg_pvol(i_start_cp:i_end_cp),                 &
-                                all_ntp(i)%data_3d(1, 1, 1))
               CASE DEFAULT
                 cmessage = ' Component not found in RADAER coupling CASE'//    &
                            ' statement'
@@ -4790,11 +4445,6 @@ DO ik = 1, nseg
                 CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
                                 seg_pvol(i_start_cp:i_end_cp),                 &
                                 all_ntp(i)%data_3d(1, 1, 1))
-              CASE (cp_mp)
-                i = name2ntpindex('pvol_mp_ait_insol   ')
-                CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
-                                seg_pvol(i_start_cp:i_end_cp),                 &
-                                all_ntp(i)%data_3d(1, 1, 1))
               CASE DEFAULT
                 cmessage = ' Component not found in RADAER coupling CASE'//    &
                            ' statement'
@@ -4805,11 +4455,6 @@ DO ik = 1, nseg
               SELECT CASE (icp)
               CASE (cp_du)
                 i = name2ntpindex('pvol_du_acc_insol   ')
-                CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
-                                seg_pvol(i_start_cp:i_end_cp),                 &
-                                all_ntp(i)%data_3d(1, 1, 1))
-              CASE (cp_mp)
-                i = name2ntpindex('pvol_mp_acc_insol   ')
                 CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
                                 seg_pvol(i_start_cp:i_end_cp),                 &
                                 all_ntp(i)%data_3d(1, 1, 1))
@@ -4826,11 +4471,6 @@ DO ik = 1, nseg
                 CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
                                 seg_pvol(i_start_cp:i_end_cp),                 &
                                 all_ntp(i)%data_3d(1, 1, 1))
-              CASE (cp_mp)
-                i = name2ntpindex('pvol_mp_cor_insol   ')
-                CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
-                                seg_pvol(i_start_cp:i_end_cp),                 &
-                                all_ntp(i)%data_3d(1, 1, 1))
               CASE DEFAULT
                 cmessage = ' Component not found in RADAER coupling CASE'//    &
                            ' statement'
@@ -4841,11 +4481,6 @@ DO ik = 1, nseg
               SELECT CASE (icp)
               CASE (cp_du)
                 i = name2ntpindex('pvol_du_sup_insol   ')
-                CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
-                                seg_pvol(i_start_cp:i_end_cp),                 &
-                                all_ntp(i)%data_3d(1, 1, 1))
-              CASE (cp_mp)
-                i = name2ntpindex('pvol_mp_sup_insol   ')
                 CALL insert_seg(lb, ncs, nbs, stride_s, model_levels,          &
                                 seg_pvol(i_start_cp:i_end_cp),                 &
                                 all_ntp(i)%data_3d(1, 1, 1))
@@ -4913,7 +4548,7 @@ END DO  ! ik loop over segments
 ! End of OpenMP
 
 ! Deallocate lookup tables in dust impaction scavenging routine
-IF (l_dust_mp_slinn_impc_scav) CALL ukca_impc_scav_dust_dealloc()
+IF (l_dust_slinn_impc_scav) CALL ukca_impc_scav_dust_dealloc()
 
 ! postponed reporting of nbadmdt from before aero_step
 DO imode = 1, nmodes
@@ -4952,32 +4587,27 @@ IF (verbose > 1) THEN
   CALL umPrint(umMessage, src='ukca_aero_ctl')
 
   ! Only one model level in UKCA box model
-  IF (ichem == 1) THEN
-    DO i = 1, MIN(2, model_levels)           !model_levels
-      DO j = 1, n_chemistry_tracers
-        WRITE(umMessage, '(A10,I6,A10,I6)') 'Level: ',i, ' Tracer: ', j
-        CALL umPrint(umMessage, src='ukca_aero_ctl')
-        WRITE(umMessage, '(A20,3E12.3)') 'chemistry_tracers:',                 &
-           MINVAL(all_tracers(: , :, i, j)),                                   &
-           MAXVAL(all_tracers(:, :, i, j)),                                    &
-           SUM(all_tracers(:, :, i, j)) /                                      &
-               REAL(SIZE(all_tracers(:, :, i, j)))
-        CALL umPrint(umMessage, src='ukca_aero_ctl')
-      END DO
-    END DO
-  END IF
   DO i = 1, MIN(2, model_levels)           !model_levels
+    DO j = 1, n_chemistry_tracers
+      WRITE(umMessage, '(A10,I6,A10,I6)') 'Level: ',i, ' Tracer: ', j
+      CALL umPrint(umMessage, src='ukca_aero_ctl')
+      WRITE(umMessage, '(A20,3E12.3)') 'chemistry_tracers:',                   &
+         MINVAL(chemistry_tracers(: , :, i, j)),                               &
+         MAXVAL(chemistry_tracers(:, :, i, j)),                                &
+         SUM(chemistry_tracers(:, :, i, j)) /                                  &
+             REAL(SIZE(chemistry_tracers(:, :, i, j)))
+      CALL umPrint(umMessage, src='ukca_aero_ctl')
+    END DO
     DO j = 1, n_mode_tracers
       IF (mode_tracer_debug(j)) THEN
-        iaer = n_chemistry_tracers + j
         WRITE(umMessage, '(A10,I4,A10,I4,A10)') 'Level: ', i, ' Tracer: ',     &
-               j, all_tracer_names(iaer)
+               j, mode_tracer_names(j)
         CALL umPrint(umMessage, src='ukca_aero_ctl')
         WRITE(umMessage, '(A14,3E12.3)') 'mode_tracers: ',                     &
-               MINVAL(all_tracers(:, :, i, iaer)),                             &
-               MAXVAL(all_tracers(:, :, i, iaer)),                             &
-               SUM(all_tracers(:, :, i, iaer))/                                &
-               REAL(SIZE(all_tracers(:, :, i, iaer)))
+               MINVAL(mode_tracers(:, :, i, j)),                               &
+               MAXVAL(mode_tracers(:, :, i, j)),                               &
+               SUM(mode_tracers(:, :, i, j))/                                  &
+               REAL(SIZE(mode_tracers(:, :, i, j)))
         CALL umPrint(umMessage, src='ukca_aero_ctl')
       END IF
     END DO

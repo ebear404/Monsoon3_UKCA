@@ -36,7 +36,7 @@ CONTAINS
 
 SUBROUTINE ukca_coagwithnucl(nbox,nchemg,nbudaer,nd,md,mdt,delgc_nucl,dtz,     &
   ageterm2,intraoff,interoff,bud_aer_mas,kii_arr,kij_arr,                      &
-  iextra_checks)
+  iagecoagnucl67,iextra_checks)
 
 !---------------------------------------------------------------
 !
@@ -76,6 +76,7 @@ SUBROUTINE ukca_coagwithnucl(nbox,nchemg,nbudaer,nd,md,mdt,delgc_nucl,dtz,     &
 ! INTEROFF: Switch to turn off intra-modal coagulation
 ! KII_ARR : Coag coeff for intra-modal coag (IMODE-IMODE) (cm^3/s)
 ! KIJ_ARR : Coag coeff for inter-modal coag (IMODE-JMODE) (cm^3/s)
+! IAGECOAGNUCL67: Switch ageing,coag & nucle involving modes6&7 on (1)/off(0)
 !
 ! Outputs
 ! -------
@@ -113,6 +114,7 @@ SUBROUTINE ukca_coagwithnucl(nbox,nchemg,nbudaer,nd,md,mdt,delgc_nucl,dtz,     &
 ! XXX       : Term in exponential (1.0-EXP(-XXX(:)))
 ! XXX_EPS   : Tolerance for XXX below which don't evaluate exponential
 ! MASK1,MASK2,.. : Logicals to define domain regions for where loops
+! TOPMODE   : Highest number mode for which coag & nucl is done
 !
 ! Inputted by module UKCA_CONSTANTS
 ! ---------------------------------
@@ -132,7 +134,6 @@ SUBROUTINE ukca_coagwithnucl(nbox,nchemg,nbudaer,nd,md,mdt,delgc_nucl,dtz,     &
 ! MMID      : Mid-point masses for initial radius grid
 ! MFRAC_0   : Initial mass fraction to set when no particles.
 ! NUM_EPS   : Value of NEWN below which do not carry out process
-! TOPMODE   : Highest number mode for which coag & nucl is done
 ! CP_SU     : Index of component in which sulfate is stored
 ! CP_BC     : Index of component in which BC is stored
 ! CP_OC     : Index of component in which OC is stored
@@ -152,7 +153,7 @@ USE ukca_config_specification_mod, ONLY: glomap_variables
 USE ukca_mode_setup,  ONLY: nmodes, nmodes_sol, nmodes_ins, coag_mode,         &
                             cp_su, cp_bc, cp_oc, cp_cl, cp_du, cp_so,          &
                             mode_nuc_sol, mode_ait_sol, mode_acc_sol,          &
-                            mode_cor_sol, cp_no3, cp_nh4, cp_nn, cp_mp,        &
+                            mode_cor_sol, cp_no3, cp_nh4, cp_nn,               &
                             mode_ait_insol, mode_acc_insol, mode_cor_insol,    &
                             mode_sup_insol
 
@@ -171,9 +172,7 @@ USE ukca_setup_indices, ONLY: nmascoagsuintr12,                                &
          nmascoagbcintr54, nmascoagocintr54, nmascoagduintr64,                 &
          nmascoagntintr23, nmascoagntintr24, nmascoagntintr34,                 &
          nmascoagnhintr23, nmascoagnhintr24, nmascoagnhintr34,                 &
-         nmascoagnnintr34, nmascoagmpintr23, nmascoagmpintr24,                 &
-         nmascoagmpintr34, nmascoagmpintr53, nmascoagmpintr54,                 &
-         nmascoagmpintr64,                                                     &
+         nmascoagnnintr34,                                                     &
          nmascoagsuintr18, nmascoagocintr18, nmascoagsointr18,                 &
          mh2so4
 
@@ -191,6 +190,7 @@ INTEGER, INTENT(IN) :: nchemg
 INTEGER, INTENT(IN) :: nbudaer
 INTEGER, INTENT(IN) :: intraoff
 INTEGER, INTENT(IN) :: interoff
+INTEGER, INTENT(IN) :: iagecoagnucl67
 INTEGER, INTENT(IN) :: iextra_checks
 
 REAL, INTENT(IN)    :: delgc_nucl(nbox,nchemg)
@@ -215,12 +215,13 @@ REAL,    POINTER :: mmid(:)
 LOGICAL, POINTER :: mode(:)
 INTEGER, POINTER :: ncp
 REAL,    POINTER :: num_eps(:)
-INTEGER, POINTER :: topmode
+
 
 INTEGER :: imode
 INTEGER :: jmode
 INTEGER :: icp
 INTEGER :: jcp
+INTEGER :: topmode
 LOGICAL (KIND=logical_32) :: mask1(nbox)
 LOGICAL (KIND=logical_32) :: mask1a(nbox)
 LOGICAL (KIND=logical_32) :: mask2(nbox)
@@ -264,9 +265,15 @@ mmid        => glomap_variables%mmid
 mode        => glomap_variables%mode
 ncp         => glomap_variables%ncp
 num_eps     => glomap_variables%num_eps
-topmode     => glomap_variables%topmode
 
 ageterm2 = 0.0
+
+!set limit of modes for which coagulation & nucleation occur
+IF (iagecoagnucl67 == 1) THEN
+  topmode = mode_sup_insol
+ELSE
+  topmode = mode_ait_insol
+END IF
 
 ! Copy H2SO4 values from delgc_nucl to local variable
 IF (mh2so4 > 0) THEN
@@ -737,11 +744,6 @@ DO imode=1,nmodes
                   bud_aer_mas(:,nmascoagnhintr23)=                             &
                   bud_aer_mas(:,nmascoagnhintr23)+mtran(:,cp_nh4,imode,jmode)
               END IF
-              IF ((icp == cp_mp) .AND. (nmascoagmpintr23 > 0)) THEN
-                WHERE (mask3(:))                                               &
-                  bud_aer_mas(:,nmascoagmpintr23)=                             &
-                  bud_aer_mas(:,nmascoagmpintr23)+mtran(:,cp_mp,imode,jmode)
-              END IF
             END IF ! IF IMODE,JMODE=2,3 (from mode 2 to mode 3)
             IF ((imode == mode_ait_sol) .AND. (jmode == mode_cor_sol)) THEN
               IF ((icp == cp_su) .AND. (nmascoagsuintr24 > 0)) THEN
@@ -773,11 +775,6 @@ DO imode=1,nmodes
                 WHERE (mask3(:))                                               &
                   bud_aer_mas(:,nmascoagnhintr24)=                             &
                   bud_aer_mas(:,nmascoagnhintr24)+mtran(:,cp_nh4,imode,jmode)
-              END IF
-              IF ((icp == cp_mp) .AND. (nmascoagmpintr24 > 0)) THEN
-                WHERE (mask3(:))                                               &
-                  bud_aer_mas(:,nmascoagmpintr24)=                             &
-                  bud_aer_mas(:,nmascoagmpintr24)+mtran(:,cp_mp,imode,jmode)
               END IF
             END IF ! IF IMODE,JMODE=2,4 (from mode 2 to mode 4)
             IF ((imode == mode_acc_sol) .AND. (jmode == mode_cor_sol)) THEN
@@ -826,11 +823,6 @@ DO imode=1,nmodes
                   bud_aer_mas(:,nmascoagnnintr34)=                             &
                   bud_aer_mas(:,nmascoagnnintr34)+mtran(:,cp_nn,imode,jmode)
               END IF
-              IF ((icp == cp_mp) .AND. (nmascoagmpintr34 > 0)) THEN
-                WHERE (mask3(:))                                               &
-                  bud_aer_mas(:,nmascoagmpintr34)=                             &
-                  bud_aer_mas(:,nmascoagmpintr34)+mtran(:,cp_mp,imode,jmode)
-              END IF
             END IF ! IF IMODE,JMODE=3,4 (from mode 3 to mode 4)
             IF ((imode == mode_ait_insol) .AND. (jmode == mode_acc_sol)) THEN
               IF ((icp == cp_bc) .AND. (nmascoagbcintr53 > 0)) THEN
@@ -842,11 +834,6 @@ DO imode=1,nmodes
                 WHERE (mask3(:))                                               &
                   bud_aer_mas(:,nmascoagocintr53)=                             &
                   bud_aer_mas(:,nmascoagocintr53)+mtran(:,cp_oc,imode,jmode)
-              END IF
-              IF ((icp == cp_mp) .AND. (nmascoagmpintr53 > 0)) THEN
-                WHERE (mask3(:))                                               &
-                  bud_aer_mas(:,nmascoagmpintr53)=                             &
-                  bud_aer_mas(:,nmascoagmpintr53)+mtran(:,cp_mp,imode,jmode)
               END IF
             END IF ! IF IMODE,JMODE=5,3 (from mode 5 to mode 3)
             IF ((imode == mode_ait_insol) .AND. (jmode == mode_cor_sol)) THEN
@@ -860,22 +847,12 @@ DO imode=1,nmodes
                   bud_aer_mas(:,nmascoagocintr54)=                             &
                   bud_aer_mas(:,nmascoagocintr54)+mtran(:,cp_oc,imode,jmode)
               END IF
-              IF ((icp == cp_mp) .AND. (nmascoagmpintr54 > 0)) THEN
-                WHERE (mask3(:))                                               &
-                  bud_aer_mas(:,nmascoagmpintr54)=                             &
-                  bud_aer_mas(:,nmascoagmpintr54)+mtran(:,cp_mp,imode,jmode)
-              END IF
             END IF ! IF IMODE,JMODE=5,4 (from mode 5 to mode 4)
             IF ((imode == mode_acc_insol) .AND. (jmode == mode_cor_sol)) THEN
               IF ((icp == cp_du) .AND. (nmascoagduintr64 > 0)) THEN
                 WHERE (mask3(:))                                               &
                   bud_aer_mas(:,nmascoagduintr64)=                             &
                   bud_aer_mas(:,nmascoagduintr64)+mtran(:,cp_du,imode,jmode)
-              END IF
-              IF ((icp == cp_mp) .AND. (nmascoagmpintr64 > 0)) THEN
-                WHERE (mask3(:))                                               &
-                  bud_aer_mas(:,nmascoagmpintr64)=                             &
-                  bud_aer_mas(:,nmascoagmpintr64)+mtran(:,cp_mp,imode,jmode)
               END IF
             END IF ! IF IMODE,JMODE=6,4 (from mode 6 to mode 4)
           END IF ! IF MODE(JMODE)

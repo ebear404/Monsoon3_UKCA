@@ -224,11 +224,11 @@ USE ukca_dcoff_par_av_k_mod, ONLY:                                             &
     ukca_dcoff_par_av_k
 
 USE ukca_config_specification_mod, ONLY:                                       &
-    glomap_variables, glomap_config, ukca_config
+    glomap_variables
 
 USE ukca_mode_setup,         ONLY:                                             &
     nmodes,                                                                    &
-    cp_su, cp_bc, cp_oc, cp_cl, cp_du, cp_so, cp_no3, cp_nh4, cp_nn, cp_mp,    &
+    cp_su, cp_bc, cp_oc, cp_cl, cp_du, cp_so, cp_no3, cp_nh4, cp_nn,           &
     moment_number, moment_mass,                                                &
     mode_nuc_sol, mode_ait_sol,                                                &
     mode_acc_sol, mode_cor_sol,                                                &
@@ -252,10 +252,7 @@ USE ukca_setup_indices,      ONLY:                                             &
     nmasddepntcorsol, nmasddepnhaitsol,                                        &
     nmasddepnhaccsol, nmasddepnhcorsol,                                        &
     nmasddepnnaccsol, nmasddepnncorsol,                                        &
-    nmasddepdusupins, nmasddepmpsupins,                                        &
-    nmasddepmpaitsol, nmasddepmpaccsol,                                        &
-    nmasddepmpcorsol, nmasddepmpaitins,                                        &
-    nmasddepmpaccins, nmasddepmpcorins
+    nmasddepdusupins
 
 USE ukca_ddepaer_coeff_mod,  ONLY: alpha, cr, yr, ls_ice, ls_ocean, ls_soil,   &
                                    ls_water
@@ -372,8 +369,6 @@ REAL    :: delnsedi(nbox)
 REAL    :: delmsedi(nbox,glomap_variables%ncp)
 REAL    :: delmddep(nbox)
 REAL    :: vgrav_lim(nbox)
-REAL    :: dry_depvel_acc_scalefactor
-    ! Scaling factor for dry deposition velocity for the accumulation mode
 REAL, PARAMETER :: cfl_fraction = 0.9
 REAL, PARAMETER :: dtsedi(nmodes) =                                            &
                 [ 3600.0, 3600.0, 1800.0, 900.0, 3600.0, 1800.0, 900.0, 300.0 ]
@@ -554,17 +549,6 @@ DO imode=1,nmodes
 
       END WHERE
 
-      ! If namelist parameter for scaling the accumulation mode dry
-      ! deposition velocity has been requested then set local scale factor
-      ! to its value. Otherwise use a default value of 1.0
-      !  (IMODE 3, 6 are the solubale and insoluable accumulation modes)
-      IF ( (imode == 3 .OR. imode == 6) .AND.                                  &
-          ukca_config%l_ukca_scale_ppe) THEN
-        dry_depvel_acc_scalefactor = glomap_config%dry_depvel_acc_scaling
-      ELSE
-        dry_depvel_acc_scalefactor = 1.0
-      END IF
-
       ! .. only calculate surface resistance and deposition vel. at surface
       ! .. this section also increases VGRAV due to dry dep (at surface)
       WHERE (masksurf(:))
@@ -574,8 +558,8 @@ DO imode=1,nmodes
         sr_av_3(:)=1.0/(3.0*ustr(:)*(eb_av_3(:)+eim_av_3(:)+ein(:)))
 
         !  Calculate deposition velocity
-        vdep_av_0(:)=vgrav_av_0(:)+dry_depvel_acc_scalefactor/(ar(:)+sr_av_0(:))
-        vdep_av_3(:)=vgrav_av_3(:)+dry_depvel_acc_scalefactor/(ar(:)+sr_av_3(:))
+        vdep_av_0(:)=vgrav_av_0(:)+1.0/(ar(:)+sr_av_0(:))
+        vdep_av_3(:)=vgrav_av_3(:)+1.0/(ar(:)+sr_av_3(:))
 
         !  Set gravitational velocity to deposition velocity if in lowest box
         vgrav_av_0(:)=vdep_av_0(:)
@@ -796,29 +780,6 @@ DO imode=1,nmodes
             IF ((imode == mode_cor_sol) .AND. (nmasddepnncorsol > 0))          &
              WHERE (mask4(:)) bud_aer_mas(:,nmasddepnncorsol)=                 &
                            bud_aer_mas(:,nmasddepnncorsol)+delmddep(:)
-          END IF
-          IF (icp == cp_mp) THEN
-            IF ((imode == mode_ait_sol) .AND. (nmasddepmpaitsol > 0))          &
-             WHERE (mask4(:)) bud_aer_mas(:,nmasddepmpaitsol)=                 &
-                           bud_aer_mas(:,nmasddepmpaitsol)+delmddep(:)
-            IF ((imode == mode_acc_sol) .AND. (nmasddepmpaccsol > 0))          &
-             WHERE (mask4(:)) bud_aer_mas(:,nmasddepmpaccsol)=                 &
-                           bud_aer_mas(:,nmasddepmpaccsol)+delmddep(:)
-            IF ((imode == mode_cor_sol) .AND. (nmasddepmpcorsol > 0))          &
-             WHERE (mask4(:)) bud_aer_mas(:,nmasddepmpcorsol)=                 &
-                           bud_aer_mas(:,nmasddepmpcorsol)+delmddep(:)
-            IF ((imode == mode_ait_insol) .AND. (nmasddepmpaitins > 0))        &
-             WHERE (mask4(:)) bud_aer_mas(:,nmasddepmpaitins)=                 &
-                           bud_aer_mas(:,nmasddepmpaitins)+delmddep(:)
-            IF ((imode == mode_acc_insol) .AND. (nmasddepmpaccins > 0))        &
-             WHERE (mask4(:)) bud_aer_mas(:,nmasddepmpaccins)=                 &
-                           bud_aer_mas(:,nmasddepmpaccins)+delmddep(:)
-            IF ((imode == mode_cor_insol) .AND. (nmasddepmpcorins > 0))        &
-             WHERE (mask4(:)) bud_aer_mas(:,nmasddepmpcorins)=                 &
-                           bud_aer_mas(:,nmasddepmpcorins)+delmddep(:)
-            IF ((imode == mode_sup_insol) .AND. (nmasddepmpsupins > 0))        &
-             WHERE (mask4(:)) bud_aer_mas(:,nmasddepmpsupins)=                 &
-                           bud_aer_mas(:,nmasddepmpsupins)+delmddep(:)
           END IF
         END IF ! if component present in mode
       END DO ! loop over components

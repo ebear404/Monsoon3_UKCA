@@ -46,7 +46,7 @@ USE yomhook,          ONLY: lhook, dr_hook
 USE ereport_mod,      ONLY: ereport
 USE umPrintMgr, ONLY: umMessage, umPrint, PrintStatus,                         &
                       PrStatus_Oper, PrStatus_Diag, umPrintFlush
-USE ukca_missing_data_mod, ONLY: imdi
+USE missing_data_mod,      ONLY: imdi
 USE errormessagelength_mod, ONLY: errormessagelength
 USE ukca_fieldname_mod, ONLY: maxlen_diagname
 
@@ -1381,7 +1381,7 @@ DO jprod=1,numprods ! cycle over number of products
 END DO
 
 j = 1
-search_reactants: DO
+find_loop: DO
   jr = r_index(j)            ! loop over reactions
 
   ! ASSUME 2 REACTANTS HERE!!
@@ -1412,7 +1412,7 @@ search_reactants: DO
                                 zhook_handle)
         RETURN
       END IF
-      CYCLE search_reactants
+      CYCLE
     END IF
 
     ! Otherwise check the names of the products
@@ -1446,9 +1446,9 @@ search_reactants: DO
 
   j = j + 1
   IF ( j > nreacts ) THEN
-    EXIT search_reactants
+    EXIT find_loop
   END IF
-END DO search_reactants
+END DO find_loop
 
 IF (ALLOCATED(prods)) DEALLOCATE( prods )
 IF (ALLOCATED(inprods)) DEALLOCATE( inprods )
@@ -1465,7 +1465,7 @@ SUBROUTINE asad_chemical_diagnostics(row_length, rows, model_levels,           &
      chunk_size, dpd_full, dpw_full, prk_full, y_full,                         &
      ix, jy, klevel, volume, ierr)
 
-USE ukca_config_constants_mod, ONLY: avogadro
+USE chemistry_constants_mod,  ONLY: avogadro
 USE ukca_config_specification_mod, ONLY: ukca_config
 
 IMPLICIT NONE
@@ -1484,13 +1484,14 @@ REAL, INTENT(IN)    :: dpw_full(chunk_size,jpspec)
 REAL, INTENT(IN)    :: prk_full(chunk_size,jpnr)
 REAL, INTENT(IN)    :: y_full(chunk_size,jpspec)
 
+REAL, PARAMETER :: convfac = 1.0e6/avogadro ! conversion factor to convert
+                                            ! volume into cm^3 and result in mol
+
 LOGICAL, SAVE :: firstcall=.TRUE.
 LOGICAL, SAVE :: first_pass=.TRUE.
 
 INTEGER :: k                      ! index for vertical coordinate
 INTEGER :: l                      ! counter
-
-REAL :: convfac                   ! Conversion from molecules/cm3 to mol/m3
 
 INTEGER(KIND=jpim), PARAMETER :: zhook_in  = 0
 INTEGER(KIND=jpim), PARAMETER :: zhook_out = 1
@@ -1530,15 +1531,11 @@ IF (first_pass) THEN
 END IF     ! first_pass
 !$OMP END CRITICAL (chemical_diagnostics_init)
 
-! Set factor for converting fluxes specified in molecules.cm^-3.s^-1 to
-! mol.m^-3.s^-1
-convfac = 1.0e6 / avogadro
-
 IF (ukca_config%l_ukca_asad_full) THEN
   ! Go through and pick up fluxes from ASAD arrays
   ! prk is in units of molecules.cm^-3.s^-1
 !$OMP PARALLEL DEFAULT(NONE) PRIVATE(l)                                        &
-!$OMP SHARED(asad_chemdiags, convfac, dpd_full, dpw_full, L_stratosphere,      &
+!$OMP SHARED(asad_chemdiags, dpd_full, dpw_full, L_stratosphere,               &
 !$OMP        model_levels, n_chemdiags, prk_full, row_length, rows, volume,    &
 !$OMP        y_full)
 !$OMP DO SCHEDULE(DYNAMIC)
@@ -1985,7 +1982,7 @@ SUBROUTINE asad_tendency_ste(row_length, rows, model_levels,                   &
      n_chem_tracers,all_tracers, total_number_density, volume,                 &
      timestep, which_diagnostic, L_store_value, ierr)
 
-USE ukca_config_constants_mod, ONLY: avogadro
+USE chemistry_constants_mod,   ONLY: avogadro
 USE ukca_constants,   ONLY: m_air
 IMPLICIT NONE
 
@@ -2031,8 +2028,9 @@ ierr = 1
 IF (firstcall_tendency .OR. firstcall_STE) THEN
 
   DO m=1,n_chem_tracers
-    DO l=1,n_chemdiags
-      IF (which_diagnostic /= asad_chemdiags(l)%diag_type) CYCLE
+    chemdiags_loop_first: DO l=1,n_chemdiags
+      IF (which_diagnostic /= asad_chemdiags(l)%diag_type)                     &
+              CYCLE chemdiags_loop_first
       SELECT CASE (asad_chemdiags(l)%diag_type)
       CASE (cdnet,cdste)
         IF (advt(m) == asad_chemdiags(l)%species) THEN
@@ -2041,7 +2039,7 @@ IF (firstcall_tendency .OR. firstcall_STE) THEN
           asad_chemdiags(l)%c_vmr_to_mmr = c_species(m)
         END IF
       END SELECT
-    END DO
+    END DO chemdiags_loop_first
   END DO
 
   SELECT CASE (which_diagnostic)
@@ -2053,8 +2051,9 @@ IF (firstcall_tendency .OR. firstcall_STE) THEN
 END IF         ! firstcall_tendency .OR. firstcall_STE
 
 ! calculate tendency/STE
-DO l=1,n_chemdiags
-  IF (which_diagnostic /= asad_chemdiags(l)%diag_type) CYCLE
+chemdiags_loop: DO l=1,n_chemdiags
+  IF (which_diagnostic /= asad_chemdiags(l)%diag_type)                         &
+        CYCLE chemdiags_loop
   SELECT CASE (asad_chemdiags(l)%diag_type)
   CASE (cdnet,cdste)
     IF (L_store_value) THEN         ! store value in %throughput
@@ -2081,9 +2080,9 @@ DO l=1,n_chemdiags
           asad_chemdiags(l)%throughput(:,:,:) = 0.0
         END WHERE
       END IF
-    END IF   ! L_store_value
-  END SELECT ! asad_chemdiags(l)%diag_type
-END DO       ! l=1,n_chemdiags
+    END IF              ! L_store_value
+  END SELECT             ! asad_chemdiags(l)%diag_type
+END DO chemdiags_loop     ! l=1,n_chemdiags
 
 ierr = 0
 

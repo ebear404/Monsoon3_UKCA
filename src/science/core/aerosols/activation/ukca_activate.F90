@@ -105,7 +105,7 @@ USE ereport_mod,               ONLY:                                           &
 USE errormessagelength_mod,    ONLY:                                           &
     errormessagelength
 
-USE ukca_missing_data_mod,     ONLY:                                           &
+USE missing_data_mod,          ONLY:                                           &
     imdi
 
 USE parkind1,                  ONLY:                                           &
@@ -119,7 +119,7 @@ USE ukca_activ_mod,            ONLY:                                           &
     activmklin,                                                                &
     activmkskew
 
-USE ukca_config_constants_mod, ONLY:                                           &
+USE chemistry_constants_mod,   ONLY:                                           &
     boltzmann                           ! Boltzmann's constant
 
 USE ukca_um_legacy_mod,        ONLY:                                           &
@@ -225,7 +225,6 @@ TYPE(glomap_variables_type), TARGET, INTENT(IN) :: glomap_variables_local
 LOGICAL, POINTER :: component(:,:)
 LOGICAL, POINTER :: mode(:)
 INTEGER, POINTER :: ncp
-INTEGER, POINTER :: topmode
 
 ! Create an array of fixed supersaturations to run the code at:
 INTEGER, PARAMETER :: nsfix=19           ! number of elements in fixed-S array
@@ -335,7 +334,6 @@ IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_in,zhook_handle)
 component   => glomap_variables_local%component
 mode        => glomap_variables_local%mode
 ncp         => glomap_variables_local%ncp
-topmode     => glomap_variables_local%topmode
 
 icode = 0 ! Initialise error status
 
@@ -372,7 +370,6 @@ IF ( glomap_config%i_ukca_activation_scheme == i_ukca_activation_arg ) THEN
                                      zaird,                                    &
                                      ncp,                                      &
                                      mode,                                     &
-                                     topmode,                                  &
                                      component,                                &
                                      zn,                                       &
                                      zxtm1 )
@@ -383,7 +380,6 @@ IF ( glomap_config%i_ukca_activation_scheme == i_ukca_activation_arg ) THEN
                                   model_levels,                                &
                                   kbdim,                                       &
                                   mode,                                        &
-                                  topmode,                                     &
                                   zrdry )
 
   ! Calculate updraft velocity sigw
@@ -404,7 +400,6 @@ ELSE IF ( i_glomap_clim_activation_scheme == i_gc_activation_arg ) THEN
                                    zaird,                                      &
                                    ncp,                                        &
                                    mode,                                       &
-                                   topmode,                                    &
                                    component,                                  &
                                    zn,                                         &
                                    zxtm1 )
@@ -415,7 +410,6 @@ ELSE IF ( i_glomap_clim_activation_scheme == i_gc_activation_arg ) THEN
                                   model_levels,                                &
                                   kbdim,                                       &
                                   mode,                                        &
-                                  topmode,                                     &
                                   zrdry )
 
   ! Calculate updraft velocity sigw
@@ -597,7 +591,7 @@ IF ( PrintStatus == PrStatus_Diag ) THEN
 END IF
 
 ! reshape zcdncactm to n_activated
-DO imode=1, topmode
+DO imode=1, nmodes
   IF (mode(imode)) THEN
     DO k=1,model_levels
       n_activated(:,:,k,imode)=RESHAPE(zcdncactm(:,k,imode),                   &
@@ -805,7 +799,6 @@ SUBROUTINE ukca_activate_calc_zn_zxtm1 ( row_length,                           &
                                          zaird,                                &
                                          ncp,                                  &
                                          mode,                                 &
-                                         topmode,                              &
                                          component,                            &
                                          zn,                                   &
                                          zxtm1 )
@@ -859,9 +852,6 @@ INTEGER, INTENT(IN) :: ncp
 ! Mode (T/F)
 LOGICAL, INTENT(IN) :: mode ( nmodes )
 
-! Top mode for evaluation
-INTEGER, INTENT(IN) :: topmode
-
 ! Component (T/F)
 LOGICAL, INTENT(IN) :: component( nmodes, ncp )
 
@@ -898,7 +888,7 @@ zxtm1  = 0.0
 ! Aerosol Tracers
 ! ===============
 ! Loop through the modes
-DO imode=1,topmode
+DO imode=1,nmodes
   IF (mode(imode)) THEN
     itra = nmr_index(imode) - ifirst + 1
     ! Set No Density (particles per m3) from aerosol tracer array
@@ -951,7 +941,6 @@ SUBROUTINE gc_activate_calc_zn_zxtm1 ( row_length,                             &
                                        zaird,                                  &
                                        ncp,                                    &
                                        mode,                                   &
-                                       topmode,                                &
                                        component,                              &
                                        zn,                                     &
                                        zxtm1 )
@@ -1024,9 +1013,6 @@ INTEGER, INTENT(IN) :: ncp
 
 ! Mode (T/F)
 LOGICAL, INTENT(IN) :: mode ( nmodes )
-
-! topmode of aerosol activation
-INTEGER, INTENT(IN) :: topmode
 
 ! Component (T/F)
 LOGICAL, INTENT(IN) :: component( nmodes, ncp )
@@ -1109,7 +1095,7 @@ zn    = 0.0
 zxtm1 = 0.0
 
 ! Loop through the modes
-DO imode=1,topmode
+DO imode=1,nmodes
   IF (mode(imode)) THEN
 
     DO k=1,model_levels
@@ -1160,7 +1146,7 @@ IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)
 END SUBROUTINE gc_activate_calc_zn_zxtm1
 
 SUBROUTINE ukca_activate_calc_zrdry (row_length,rows,model_levels,kbdim,mode,  &
-                                     topmode,zrdry)
+                                     zrdry)
 
 USE ereport_mod,            ONLY:                                              &
     ereport
@@ -1178,7 +1164,7 @@ USE ukca_drydiam_field_mod, ONLY:                                              &
 USE ukca_mode_setup,        ONLY:                                              &
     nmodes
 
-USE ukca_missing_data_mod,  ONLY:                                              &
+USE missing_data_mod,       ONLY:                                              &
     rmdi
 
 USE umPrintMgr,             ONLY:                                              &
@@ -1201,9 +1187,6 @@ INTEGER, INTENT(IN) :: kbdim
 
 ! Mode (T/F)
 LOGICAL, INTENT(IN) :: mode ( nmodes )
-
-! topmode for evaluation
-INTEGER, INTENT(IN) :: topmode
 
 ! dry count median radius [m]
 REAL, INTENT(OUT)   :: zrdry ( kbdim, model_levels, nmodes )
@@ -1230,7 +1213,7 @@ zrdry(:,:,:) = rmdi
 ! Fill zrdry from drydiam
 IF (ALLOCATED(drydiam)) THEN
 
-  DO imode=1,topmode
+  DO imode=1,nmodes
     IF (mode(imode)) THEN
 
       DO k=1,model_levels
@@ -1271,7 +1254,7 @@ SUBROUTINE ukca_activate_calc_updraft_velocity ( row_length,                   &
                                                  bl_tke,                       &
                                                  sigw )
 
-USE ukca_config_specification_mod, ONLY: glomap_config, ukca_config
+USE ukca_config_specification_mod, ONLY: glomap_config
 
 USE parkind1,             ONLY:                                                &
     jprb,                                                                      &
@@ -1319,10 +1302,6 @@ IF (glomap_config%l_bug_repro_tke_index) THEN
   sigw(:,:,1)=glomap_config%sigwmin
   DO k=2, bl_levels
     sigw(:,:,k)=MAX(glomap_config%sigwmin,(two_thirds*bl_tke(:,:,k-1))**0.5)
-    ! Apply scaling to updraught velocity
-    IF (ukca_config%l_ukca_scale_ppe) THEN
-      sigw(:,:,k) = sigw(:,:,k) * glomap_config%sigma_updraught_scaling
-    END IF
   END DO
   DO k = bl_levels + 1, model_levels
     sigw(:,:,k)=glomap_config%sigwmin
@@ -1330,10 +1309,6 @@ IF (glomap_config%l_bug_repro_tke_index) THEN
 ELSE
   DO k=1, bl_levels - 1
     sigw(:,:,k)=MAX(glomap_config%sigwmin,(two_thirds*bl_tke(:,:,k))**0.5)
-    ! Apply scaling to updraught velocity
-    IF (ukca_config%l_ukca_scale_ppe) THEN
-      sigw(:,:,k) = sigw(:,:,k) * glomap_config%sigma_updraught_scaling
-    END IF
   END DO
   DO k = bl_levels, model_levels
     sigw(:,:,k)=glomap_config%sigwmin
@@ -1414,3 +1389,4 @@ IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)
 END SUBROUTINE gc_activate_calc_updraft_velocity
 
 END MODULE ukca_activate_mod
+

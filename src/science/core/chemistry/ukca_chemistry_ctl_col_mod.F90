@@ -61,10 +61,10 @@ SUBROUTINE ukca_chemistry_ctl_col(                                             &
                 atm_mebr_mol,                                                  &
                 atm_h2_mol,                                                    &
                 H_plus_3d_arr,                                                 &
-                zdryrt, zwetrt, nlev_with_ddep, co2_interactive                &
+                zdryrt, zwetrt, nlev_with_ddep                                 &
                 )
 
-USE asad_mod,             ONLY: advt, cdt_diag, ctype,                         &
+USE asad_mod,             ONLY: advt, cdt, ctype,                              &
                                 dpd, dpw, fpsc1, fpsc2,                        &
                                 ihso3_h2o2, ihso3_o3, ih2so4_hv, iso2_oh,      &
                                 iso3_o3, jpctr, jpcspf, jpdd, jpdw, jpnr,      &
@@ -85,18 +85,19 @@ USE ukca_cspecies,        ONLY: c_species, c_na_species, n_cf2cl2, n_cfcl3,    &
                                 nn_oh, nn_so2
 USE ukca_tropopause,      ONLY: L_stratosphere
 USE ukca_constants,       ONLY: c_h2o, c_hono2, c_o1d, c_o3p, c_co2
+USE chemistry_constants_mod, ONLY: avogadro
 
-USE ukca_config_constants_mod, ONLY: avogadro
 USE ukca_config_specification_mod, ONLY: ukca_config
 
 USE ukca_ntp_mod,       ONLY: ntp_type, dim_ntp, name2ntpindex
+USE ukca_environment_fields_mod, ONLY: co2_interactive
 
 USE yomhook, ONLY: lhook, dr_hook
 USE parkind1, ONLY: jprb, jpim
 USE ereport_mod, ONLY: ereport
 USE umPrintMgr, ONLY: umMessage, umPrint
 
-USE ukca_missing_data_mod, ONLY: rmdi
+USE missing_data_mod,      ONLY: rmdi
 
 USE errormessagelength_mod, ONLY: errormessagelength
 
@@ -140,11 +141,6 @@ REAL, INTENT(IN) :: so4_sa(row_length,rows,model_levels) ! aerosol surface area
 REAL, INTENT(IN) :: zdryrt(row_length,rows,jpdd)              ! dry dep rate
 REAL, INTENT(IN) :: zwetrt(row_length,rows,model_levels,jpdw) ! wet dep rate
 REAL, INTENT(IN) :: photol_rates(row_length,rows,model_levels,jppj)
-
-! must be allocatable as passed unallocated from main if l_chem_environ_co2_fld
-! is false
-REAL, INTENT(IN), ALLOCATABLE :: co2_interactive(:,:,:)
-
 REAL, INTENT(OUT)    :: shno3_3d(row_length,rows,model_levels)
 REAL, INTENT(IN OUT) :: q(row_length,rows,model_levels)  ! water vapour
 REAL, INTENT(IN OUT) :: tracer(row_length,rows,model_levels,                   &
@@ -211,6 +207,7 @@ REAL :: zp  (model_levels)        ! 1-D pressure
 REAL :: zt  (model_levels)        ! 1-D temperature
 REAL :: zclw(model_levels)        ! 1-D cloud liquid water
 REAL :: zfcloud(model_levels)     ! 1-D cloud fraction
+REAL :: cdot(model_levels,jpcspf) ! 1-D chem. tendency
 REAL :: zq(model_levels)          ! 1-D water vapour vmr
 REAL :: co2_1d(model_levels)      ! 1-D CO2 vmr
 REAL :: zprt1d(model_levels,jppj) ! 1-D photolysis rates for ASAD
@@ -283,14 +280,15 @@ END IF
 
 ! Model levels loop
 !$OMP PARALLEL DEFAULT(NONE)                                                   &
-!$OMP PRIVATE(cmessage, errcode, i, ierr, j, js, l, rc_het, stratflag,         &
+!$OMP PRIVATE(cdot, cmessage, errcode, i, ierr,                                &
+!$OMP         j, js, l, rc_het, stratflag,                                     &
 !$OMP         ystore, zclw, zdryrt2, zfcloud, zftr, have_nat1d,                &
 !$OMP         zp, zprt1d, zq, zt, co2_1d, zwetrt2,                             &
 !$OMP         kcs, kce, chunk_size, dpd_full, dpw_full,                        &
 !$OMP         fpsc1_full, fpsc2_full, prk_full, y_full, jspf, jna,             &
 !$OMP         H_plus_1d_arr)                                                   &
 !$OMP SHARED(advt, all_ntp, atm_cf2cl2_mol, atm_cfcl3_mol, atm_ch4_mol,        &
-!$OMP        atm_co_mol, atm_h2_mol, atm_mebr_mol, atm_n2o_mol, avogadro,      &
+!$OMP        atm_co_mol, atm_h2_mol, atm_mebr_mol, atm_n2o_mol,                &
 !$OMP        c_species, c_na_species, cloud_frac,                              &
 !$OMP        delh2so4_chem, delSO2_wet_H2O2, delSO2_wet_O3, have_nat3d,        &
 !$OMP        ih2so4_hv, ihso3_h2o2, ihso3_o3, iso2_oh, iso3_o3,                &
@@ -346,14 +344,6 @@ DO i=1,rows
     IF (ANY(speci(:) == 'CO2       ')) THEN
       ! Copy the CO2 concentration into the asad module as VMR
       IF (ukca_config%l_chem_environ_co2_fld) THEN
-
-        ! co2_interactive should be allocated if config option on
-        IF (.NOT. ALLOCATED(co2_interactive)) THEN
-          errcode = 1
-          CALL ereport(ModuleName//':'//RoutineName, errcode,                  &
-            'ERROR: co2_interactive array not allocated')
-        END IF
-
         co2_1d(:) = co2_interactive(j,i,:)/c_co2
       ELSE
         co2_1d(:) = rmdi
@@ -505,7 +495,8 @@ DO i=1,rows
         END IF
 
         ! Call asad_cdrive with segmented arrays
-        CALL asad_cdrive(zftr(kcs:kce,:),                                      &
+        CALL asad_cdrive(cdot(kcs:kce,:),                                      &
+                         zftr(kcs:kce,:),                                      &
                          zp(kcs:kce),                                          &
                          zt(kcs:kce),                                          &
                          zq(kcs:kce),                                          &
@@ -547,23 +538,23 @@ DO i=1,rows
           ! Calculate chemical fluxes for MODE
           IF (ihso3_h2o2 > 0) delSO2_wet_H2O2(j,i,kcs:kce) =                   &
             delSO2_wet_H2O2(j,i,kcs:kce) + (rk(:,ihso3_h2o2)*                  &
-            y(:,nn_so2)*y(:,nn_h2o2))*cdt_diag
+            y(:,nn_so2)*y(:,nn_h2o2))*cdt
           IF (ihso3_o3 > 0) delSO2_wet_O3(j,i,kcs:kce) =                       &
             delSO2_wet_O3(j,i,kcs:kce) + (rk(:,ihso3_o3)*                      &
-            y(:,nn_so2)*y(:,nn_o3))*cdt_diag
+            y(:,nn_so2)*y(:,nn_o3))*cdt
           IF (iso3_o3 > 0) delSO2_wet_O3(j,i,kcs:kce) =                        &
             delSO2_wet_O3(j,i,kcs:kce) + (rk(:,iso3_o3)*                       &
-            y(:,nn_so2)*y(:,nn_o3))*cdt_diag
+            y(:,nn_so2)*y(:,nn_o3))*cdt
           ! net H2SO4 production - note that this is affected by
           ! l_fix_ukca_h2so4_ystore above. Y value is concentration
           ! from chemistry prior to zftr being over-written below
           IF (iso2_oh > 0 .AND. ih2so4_hv > 0) THEN
             delh2so4_chem(j,i,kcs:kce) = delh2so4_chem(j,i,kcs:kce) +          &
              ((rk(:,iso2_oh)*y(:,nn_so2)*y(:,nn_oh)) -                         &
-              (rk(:,ih2so4_hv)*y(:,nn_h2so4)))*cdt_diag
+              (rk(:,ih2so4_hv)*y(:,nn_h2so4)))*cdt
           ELSE IF (iso2_oh > 0) THEN
             delh2so4_chem(j,i,kcs:kce) = delh2so4_chem(j,i,kcs:kce) +          &
-              (rk(:,iso2_oh)*y(:,nn_so2)*y(:,nn_oh))*cdt_diag
+              (rk(:,iso2_oh)*y(:,nn_so2)*y(:,nn_oh))*cdt
           END IF
 
           IF (uph2so4inaer == 1) THEN
@@ -572,10 +563,9 @@ DO i=1,rows
             IF (ukca_config%l_fix_ukca_h2so4_ystore) THEN
               ! calculate delh2so4_chem as the difference in H2SO4 over
               ! chemistry
-              ! zftr is already in VMR, so divide by diagnostic chemistry
-              ! timestep to give as vmr/s
+              ! zftr is already in VMR, so divide by CDT to give as vmr/s
               delh2so4_chem(j,i,kcs:kce) = (zftr(kcs:kce,istore_h2so4)         &
-                                             - ystore(kcs:kce)) / cdt_diag
+                                             - ystore(kcs:kce)) / cdt
               ! primary array passed is zftr, so copy back to this, NOT y
               zftr(kcs:kce,istore_h2so4) = ystore(kcs:kce)
             ELSE

@@ -49,7 +49,6 @@ USE ukca_diagnostics_type_mod, ONLY: dgroup_flat_real, dgroup_fullht_real,     &
                                      diag_status_requested,                    &
                                      diag_status_skipped, diag_status_valid
 
-USE ukca_config_specification_mod, ONLY: ukca_config
 USE ukca_error_mod, ONLY: maxlen_message, maxlen_procname,                     &
                           errcode_diag_mismatch, errcode_ukca_internal_fault,  &
                           errcode_value_unknown, error_report
@@ -512,8 +511,8 @@ CASE DEFAULT
 END SELECT
 
 IF (error_code_ptr > 0) THEN
-  CALL error_report(ukca_config%i_error_method, error_code_ptr, message_txt,   &
-                    RoutineName, msg_out=error_message, locn_out=error_routine)
+  CALL error_report(error_code_ptr, message_txt, RoutineName,                  &
+                    msg_out=error_message, locn_out=error_routine)
 END IF
 
 IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName, zhook_out, zhook_handle)
@@ -567,7 +566,7 @@ SUBROUTINE blank_out_missing_diags(error_code_ptr, diagnostics,                &
 !   data.
 ! ----------------------------------------------------------------------
 
-USE ukca_missing_data_mod, ONLY: rmdi
+USE missing_data_mod, ONLY: rmdi
 
 IMPLICIT NONE
 
@@ -616,7 +615,7 @@ DO group = 1, n_diag_group
         diagnostics%value_3d_real_ptr(:,:,:,i) = rmdi
       CASE DEFAULT
         error_code_ptr = errcode_ukca_internal_fault
-        CALL error_report(ukca_config%i_error_method, error_code_ptr,          &
+        CALL error_report(error_code_ptr,                                      &
           'Invalid no. of dimensions for diagnostic output',                   &
           RoutineName, msg_out=error_message, locn_out=error_routine)
         IF (lhook) THEN
@@ -701,7 +700,7 @@ error_code_ptr = 0
 IF (PRESENT(error_message)) error_message = ''
 IF (PRESENT(error_routine)) error_routine = ''
 
-IF (ALLOCATED(diagnostics%requests_ptr(group)%varnames)) THEN
+IF (ALLOCATED(diagnostics%requests_ptr(dgroup_flat_real)%varnames)) THEN
   n_req = diagnostics%n_request(group)
   IF (SIZE(status_flags) /= n_req) THEN
     error_code_ptr = errcode_diag_mismatch
@@ -710,12 +709,15 @@ IF (ALLOCATED(diagnostics%requests_ptr(group)%varnames)) THEN
       'diagnostics (group ', group, ')'
   END IF
 ELSE
-  n_req = 0
+  error_code_ptr = errcode_diag_mismatch
+  WRITE(message_txt,'(A,I0,A)')                                                &
+    'Status flag array present but diagnostic requests are not set ' //        &
+    '(group ', group, ')'
 END IF
 
 IF (error_code_ptr > 0) THEN
-  CALL error_report(ukca_config%i_error_method, error_code_ptr, message_txt,   &
-                    RoutineName, msg_out=error_message, locn_out=error_routine)
+  CALL error_report(error_code_ptr, message_txt, RoutineName,                  &
+                    msg_out=error_message, locn_out=error_routine)
 ELSE IF (n_req > 0) THEN
   status_flags = diagnostics%outvalue_status(group)%status_flags
 END IF

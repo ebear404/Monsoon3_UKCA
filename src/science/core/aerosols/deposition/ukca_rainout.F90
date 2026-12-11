@@ -35,7 +35,7 @@ CONTAINS
 
 SUBROUTINE ukca_rainout(nbox,nbudaer,nd,md,mdt,fconv_conv,                     &
                         crain,crain_up,clwc,clf, autoconv1d,t,dtc,             &
-                        bud_aer_mas,inucscav,lcvrainout,wetdp)
+                        bud_aer_mas,inucscav, lcvrainout,wetdp)
 !---------------------------------------------------------------------------
 !
 !     Calculates in-cloud aerosl wet deposition (nucleation-scavenging)
@@ -99,7 +99,6 @@ SUBROUTINE ukca_rainout(nbox,nbudaer,nd,md,mdt,fconv_conv,                     &
 !     MODESOL      : Defines whether mode is soluble of not (integer)
 !     NUM_EPS      : Value of NEWN below which don't recalculate MD or
 !                                                    carry out process
-!     TOPMODE      : Highest number mode for which ageing occurs.
 !     CP_SU        : Index of component in which H2SO4  cpt is stored
 !     CP_BC        : Index of component in which BC     cpt is stored
 !     CP_OC        : Index of component in which 1st OC cpt is stored
@@ -114,7 +113,7 @@ SUBROUTINE ukca_rainout(nbox,nbudaer,nd,md,mdt,fconv_conv,                     &
 !--------------------------------------------------------------------
 
 USE ukca_config_specification_mod, ONLY:                                       &
-    glomap_variables, glomap_config, ukca_config
+    glomap_variables
 
 USE ukca_mode_setup, ONLY:                                                     &
     nmodes,                                                                    &
@@ -132,7 +131,7 @@ USE ukca_mode_setup, ONLY:                                                     &
     mode_acc_insol,                                                            &
     mode_cor_insol,                                                            &
     mode_sup_insol,                                                            &
-    cp_no3, cp_nh4, cp_nn, cp_mp
+    cp_no3, cp_nh4, cp_nn
 
 USE ukca_setup_indices,  ONLY: nmasnuscsunucsol,                               &
                                nmasnuscsuaitsol, nmasnuscsuaccsol,             &
@@ -150,14 +149,11 @@ USE ukca_setup_indices,  ONLY: nmasnuscsunucsol,                               &
                                nmasnuscntcorsol, nmasnuscnhaitsol,             &
                                nmasnuscnhaccsol, nmasnuscnhcorsol,             &
                                nmasnuscnnaccsol, nmasnuscnncorsol,             &
-                               nmasnuscmpcorsol, nmasnuscmpaitsol,             &
-                               nmasnuscmpaccsol, nmasnuscmpcorins,             &
-                               nmasnuscmpaitins, nmasnuscmpaccins,             &
-                               nmasnuscdusupins, nmasnuscmpsupins
+                               nmasnuscdusupins
 
 USE yomhook, ONLY: lhook, dr_hook
 USE parkind1, ONLY: jprb, jpim
-USE ukca_um_legacy_mod, ONLY: umErf
+USE umErf_mod, ONLY: umErf
 
 IMPLICIT NONE
 
@@ -192,7 +188,6 @@ INTEGER, POINTER :: modesol(:)
 INTEGER, POINTER :: ncp
 REAL,    POINTER :: num_eps(:)
 REAL,    POINTER :: sigmag(:)
-INTEGER, POINTER :: topmode
 
 INTEGER, PARAMETER :: i_none = 0     ! defines precipitation type
 INTEGER, PARAMETER :: i_conv = 1
@@ -252,7 +247,6 @@ modesol     => glomap_variables%modesol
 ncp         => glomap_variables%ncp
 num_eps     => glomap_variables%num_eps
 sigmag      => glomap_variables%sigmag
-topmode     => glomap_variables%topmode
 
 maxfracn=0.90
 !
@@ -345,14 +339,6 @@ DO jl=1,nbox
       rscavm(8)=0.0
     END IF  !inucscav=3
 
-    ! Apply parameter scaling for accumulation and coarse modes
-    IF (ukca_config%l_ukca_scale_ppe) THEN
-      rscav(3)  = rscav(3) * glomap_config%acc_cor_scav_scaling    ! acc mode
-      rscav(4)  = rscav(4) * glomap_config%acc_cor_scav_scaling    ! cor mode
-      rscavm(3) = rscavm(3) * glomap_config%acc_cor_scav_scaling    ! acc mode
-      rscavm(4) = rscavm(4) * glomap_config%acc_cor_scav_scaling    ! cor mode
-    END IF
-
   END IF ! INUCSCAV=1 or 3
 
   IF (inucscav == 2) THEN ! set number and mass same as M7
@@ -375,7 +361,7 @@ DO jl=1,nbox
   ! .. Switch > 0 only if rain is FORMED in that level
   IF (switch > i_none) THEN
 
-    DO imode=1,topmode
+    DO imode=1,nmodes
       IF (mode(imode)) THEN
         IF (nd(jl,imode) > num_eps(imode)) THEN
 
@@ -594,29 +580,6 @@ DO jl=1,nbox
                     IF ((imode == mode_cor_sol) .AND. (nmasnuscnncorsol > 0))  &
                       bud_aer_mas(jl,nmasnuscnncorsol)=                        &
                       bud_aer_mas(jl,nmasnuscnncorsol)+dm(icp)
-                  END IF
-                  IF (icp == cp_mp) THEN
-                    IF ((imode == mode_ait_sol) .AND. (nmasnuscmpaitsol > 0))  &
-                      bud_aer_mas(jl,nmasnuscmpaitsol)=                        &
-                      bud_aer_mas(jl,nmasnuscmpaitsol)+dm(icp)
-                    IF ((imode == mode_acc_sol) .AND. (nmasnuscmpaccsol > 0))  &
-                      bud_aer_mas(jl,nmasnuscmpaccsol)=                        &
-                      bud_aer_mas(jl,nmasnuscmpaccsol)+dm(icp)
-                    IF ((imode == mode_cor_sol) .AND. (nmasnuscmpcorsol > 0))  &
-                      bud_aer_mas(jl,nmasnuscmpcorsol)=                        &
-                      bud_aer_mas(jl,nmasnuscmpcorsol)+dm(icp)
-                    IF ((imode == mode_ait_insol) .AND. (nmasnuscmpaitins > 0))&
-                      bud_aer_mas(jl,nmasnuscmpaitins)=                        &
-                      bud_aer_mas(jl,nmasnuscmpaitins)+dm(icp)
-                    IF ((imode == mode_acc_insol) .AND. (nmasnuscmpaccins > 0))&
-                      bud_aer_mas(jl,nmasnuscmpaccins)=                        &
-                      bud_aer_mas(jl,nmasnuscmpaccins)+dm(icp)
-                    IF ((imode == mode_cor_insol) .AND. (nmasnuscmpcorins > 0))&
-                      bud_aer_mas(jl,nmasnuscmpcorins)=                        &
-                      bud_aer_mas(jl,nmasnuscmpcorins)+dm(icp)
-                    IF ((imode == mode_sup_insol) .AND. (nmasnuscmpsupins > 0))&
-                      bud_aer_mas(jl,nmasnuscmpsupins)=                        &
-                      bud_aer_mas(jl,nmasnuscmpsupins)+dm(icp)
                   END IF
 
                 END IF ! if component(imode,icp)

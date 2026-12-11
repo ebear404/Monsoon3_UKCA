@@ -44,6 +44,9 @@ USE ukca_step_control_mod, ONLY: ukca_step_control
 USE ukca_step_mod, ONLY: ukca_step
 USE ukca_config_specification_mod, ONLY:                                       &
   ukca_get_config,                                                             &
+  ukca_error_method_abort => i_error_method_abort,                             &
+  ukca_error_method_return => i_error_method_return,                           &
+  ukca_error_method_warn_and_return => i_error_method_warn_and_return,         &
   ukca_chem_off => i_ukca_chem_off,                                            &
   ukca_chem_trop => i_ukca_chem_trop,                                          &
   ukca_chem_raq => i_ukca_chem_raq,                                            &
@@ -53,8 +56,6 @@ USE ukca_config_specification_mod, ONLY:                                       &
   ukca_chem_strat => i_ukca_chem_strat,                                        &
   ukca_chem_offline => i_ukca_chem_offline,                                    &
   ukca_chem_cristrat => i_ukca_chem_cristrat,                                  &
-  ukca_i_sussbcocdu_7mode => i_sussbcocdu_7mode,                               &
-  ukca_i_du_2mode => i_du_2mode,                                               &
   ukca_age_reset_by_level => i_age_reset_by_level,                             &
   ukca_age_reset_by_height => i_age_reset_by_height,                           &
   ukca_strat_lbc_off => i_strat_lbc_off,                                       &
@@ -80,12 +81,7 @@ USE ukca_config_specification_mod, ONLY:                                       &
   ukca_dms_flux_off => i_dms_flux_off,                                         &
   ukca_liss_merlivat => i_liss_merlivat,                                       &
   ukca_wanninkhof => i_wanninkhof,                                             &
-  ukca_nightingale => i_nightingale,                                           &
-  ukca_i_primss_method_smith => i_primss_method_smith,                         &
-  ukca_i_primss_method_monahan => i_primss_method_monahan,                     &
-  ukca_i_primss_method_combined => i_primss_method_combined,                   &
-  ukca_i_primss_method_jaegle => i_primss_method_jaegle
-USE ukca_constants_setup_mod, ONLY: ukca_constants_setup
+  ukca_nightingale => i_nightingale
 USE ukca_tracers_mod, ONLY: ukca_get_tracer_varlist
 USE ukca_ntp_mod, ONLY: ukca_get_ntp_varlist
 USE ukca_chem_defs_mod, ONLY:                                                  &
@@ -148,12 +144,8 @@ USE ukca_error_mod, ONLY:                                                      &
   ukca_errcode_ukca_internal_fault => errcode_ukca_internal_fault,             &
   ukca_errcode_value_unknown => errcode_value_unknown,                         &
   ukca_errcode_value_invalid => errcode_value_invalid,                         &
-  ukca_errcode_value_missing => errcode_value_missing,                         &
-  ukca_errcode_unexpected_api_call => errcode_unexpected_api_call,             &
-  ukca_error_method_abort => i_error_method_abort,                             &
-  ukca_error_method_return => i_error_method_return,                           &
-  ukca_error_method_warn_and_return => i_error_method_warn_and_return
-USE ukca_ddepaer_coeff_mod, ONLY: ukca_zhg_eg_nedleaf => zhg_eg_nedleaf,       &
+  ukca_errcode_value_missing => errcode_value_missing
+USE ukca_ddepaer_coeff_mod, ONLY:                                                 ukca_zhg_eg_nedleaf => zhg_eg_nedleaf, &
   ukca_zhg_eg_brdleaf => zhg_eg_brdleaf,                                       &
   ukca_zhg_dec_nedleaf => zhg_dec_nedleaf,                                     &
   ukca_zhg_dec_brdleaf => zhg_dec_brdleaf,                                     &
@@ -170,9 +162,6 @@ USE ukca_ddepaer_coeff_mod, ONLY: ukca_zhg_eg_nedleaf => zhg_eg_nedleaf,       &
   ukca_zhg_urban => zhg_urban,                                                 &
   ukca_zhg_ned_leaf => zhg_ned_leaf,                                           &
   ukca_zhg_brd_leaf => zhg_brd_leaf
-USE ukca_mode_setup, ONLY:                                                     &
-  ukca_i_ukca_bc_tuned => i_ukca_bc_tuned,                                     &
-  ukca_i_ukca_tune_bc_off => i_ukca_tune_bc_off
 
 IMPLICIT NONE
 

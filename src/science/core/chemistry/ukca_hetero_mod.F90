@@ -87,12 +87,13 @@ SUBROUTINE ukca_hetero(n_points, have_nat, stratflag)
 ! Declarations:
 ! These are of the form:-
 
-USE asad_mod,        ONLY: specf, cdt_diag, f, nhrkx, p, peps, rk,             &
+USE asad_mod,        ONLY: specf, cdt, f, nhrkx, p, peps, rk,                  &
                            shno3, sph, sph2o, sphno3, t, tnd, wp, za,          &
                            fpsc1, sh2o, jpcspf, jphk
-USE ukca_config_constants_mod,  ONLY: avogadro, boltzmann
-USE ukca_constants,  ONLY: pi, m_clono2, m_hocl, m_brono2, m_hobr, m_n2o5,     &
+USE chemistry_constants_mod,  ONLY: avogadro, boltzmann
+USE ukca_constants,  ONLY: m_clono2, m_hocl, m_brono2, m_hobr, m_n2o5,         &
                            m_h2o, m_hno3
+USE ukca_um_legacy_mod, ONLY: pi
 USE ukca_config_specification_mod, ONLY: ukca_config
 IMPLICIT NONE
 
@@ -195,7 +196,7 @@ REAL :: gam3calc(n_points, 8) !
 
 REAL :: mm_arr(13) ! relevent molar mass for each reaction
 
-REAL :: amu        ! atomic mass unit (kg)
+REAL, PARAMETER :: amu=1.0/(avogadro * 1000.0)  ! Atomic mass unit (kg)
 
 INTEGER(KIND=jpim), PARAMETER :: zhook_in  = 0
 INTEGER(KIND=jpim), PARAMETER :: zhook_out = 1
@@ -446,7 +447,7 @@ IF (ukca_config%i_ukca_hetconfig == 0) THEN
                  psc1(1:n_points), psc2(1:n_points),                           &
                  psc3(1:n_points), psc4(1:n_points),                           &
                  psc5(1:n_points), gpsa, gphocl,                               &
-                 gppsc, gpsimp, n_points, 1, n_points, cdt_diag )
+                 gppsc, gpsimp, n_points, 1, n_points, cdt )
   !
   ! divide rates by h2o or hcl as asad treats psc reactions as bimolecular
   !
@@ -490,18 +491,9 @@ IF (ukca_config%i_ukca_hetconfig == 0) THEN
     rk(:,n_hocl_hcl) = hk(:,3)
   END IF
 
-  ! Optionally filter N2O5+H2O by stratflag to prevent double-counting.
   IF (n_n2o5_h2o > 0) THEN
     ! 4. N2O5 + H2O -> 2 HNO3
-    IF (ukca_config%l_fix_ukca_n2o5_h2o) THEN
-      WHERE (stratflag)
-        rk(:,n_n2o5_h2o) = hk(:,4)
-      ELSE WHERE
-        rk(:,n_n2o5_h2o) = 0.0
-      END WHERE
-    ELSE
-      rk(:,n_n2o5_h2o) = hk(:,4)
-    END IF
+    rk(:,n_n2o5_h2o) = hk(:,4)
   END IF
 
   IF (n_n2o5_hcl > 0) THEN
@@ -527,10 +519,6 @@ ELSE ! New config
                                  gam3calc(1:n_points,:))
   END IF
   IF ( gppsc ) THEN     !  If heterogeneous processes are on.
-
-    ! Set conversion factor (atomic mass unit in kg)
-    amu = 1.0 / (avogadro * 1000.0)
-
     ! calculate reaction rate on psc
     IF (ukca_config%i_ukca_hetconfig == 2) THEN
       n_hk = 13
@@ -614,11 +602,11 @@ ELSE ! New config
     !            ----- --- --- ---
     DO jl = 1, n_points
       zrate=MAX(1.0,                                                           &
-                cdt_diag*(kpsc(jl,1) * zclono2(jl)+                            &
-                          kpsc(jl,5) * zn2o5(jl)+                              &
-                          kpsc(jl,3) * zhocl(jl)+                              &
-                          kpsc(jl,6) * zhobr(jl)+                              &
-                          kpsc(jl,7) * zbrono2(jl)))
+                cdt*(kpsc(jl,1) * zclono2(jl)+                                 &
+                     kpsc(jl,5) * zn2o5(jl)+                                   &
+                     kpsc(jl,3) * zhocl(jl)+                                   &
+                     kpsc(jl,6) * zhobr(jl)+                                   &
+                     kpsc(jl,7) * zbrono2(jl)))
       zdhcl = MIN(zrate, zhcl(jl))
       zfact = zdhcl / zrate
 
@@ -634,11 +622,11 @@ ELSE ! New config
     IF ( ukca_config%i_ukca_hetconfig == 2 ) THEN
       DO jl = 1, n_points
         zrate=MAX(1.0,                                                         &
-                  cdt_diag*(kpsc(jl,9)  * zhobr(jl)+                           &
-                            kpsc(jl,10) * zhocl(jl)+                           &
-                            kpsc(jl,11) * zclono2(jl)+                         &
-                            kpsc(jl,12) * zbrono2(jl)+                         &
-                            kpsc(jl,13) * zn2o5(jl)))
+                  cdt*(kpsc(jl,9)  * zhobr(jl)+                                &
+                       kpsc(jl,10) * zhocl(jl)+                                &
+                       kpsc(jl,11) * zclono2(jl)+                              &
+                       kpsc(jl,12) * zbrono2(jl)+                              &
+                       kpsc(jl,13) * zn2o5(jl)))
         zdhbr = MIN(zrate, zhbr(jl))
         zfact = zdhbr / zrate
 
@@ -668,26 +656,13 @@ ELSE ! New config
 
   WHERE ( zh2o > peps )
     rk(:,n_clono2_h2o) = kpsc(:,2) / zh2o
+    rk(:,n_n2o5_h2o) = kpsc(:,4) / zh2o
     rk(:,n_brono2_h2o) = kpsc(:,8) / zh2o
   ELSE WHERE
     rk(:,n_clono2_h2o) = 0.0
+    rk(:,n_n2o5_h2o) = 0.0
     rk(:,n_brono2_h2o) = 0.0
   END WHERE
-
-  ! Optionally filter N2O5+H2O by stratflag to prevent double-counting.
-  IF (ukca_config%l_fix_ukca_n2o5_h2o) THEN
-    WHERE ( zh2o > peps .AND. stratflag )
-      rk(:,n_n2o5_h2o) = kpsc(:,4) / zh2o
-    ELSE WHERE
-      rk(:,n_n2o5_h2o) = 0.0
-    END WHERE
-  ELSE
-    WHERE ( zh2o > peps )
-      rk(:,n_n2o5_h2o) = kpsc(:,4) / zh2o
-    ELSE WHERE
-      rk(:,n_n2o5_h2o) = 0.0
-    END WHERE
-  END IF
 
   WHERE ( zhbr > peps )
     rk(:,n_hobr_hbr) = kpsc(:,9) / zhbr
@@ -806,8 +781,8 @@ SUBROUTINE ukca_shi_liquid_aerosol(kstart,kend,kchmlev,t,th2o,                 &
 !temperature is limited to 185k
 !
 
-USE ukca_config_constants_mod, ONLY: boltzmann
-USE asad_mod,                  ONLY: peps
+USE chemistry_constants_mod, ONLY: boltzmann
+USE asad_mod,                ONLY: peps
 IMPLICIT NONE
 
 INTEGER, INTENT(IN) :: kchmlev             ! no. of chem. levels
@@ -1285,9 +1260,9 @@ SUBROUTINE ukca_calckpsc(sasa,t,th2o,thcl,tcnit,tn2o5,thocl,                   &
 !
 !-----------------------------------------------------------------------
 !
-USE asad_mod,                  ONLY: fpsc1, shno3, sh2o
-USE ukca_config_constants_mod, ONLY: avogadro, boltzmann
-USE ukca_constants, ONLY: pi
+USE asad_mod,                 ONLY: fpsc1, shno3, sh2o
+USE chemistry_constants_mod,  ONLY: avogadro, boltzmann
+USE ukca_um_legacy_mod,       ONLY: pi
 
 IMPLICIT NONE
 
@@ -1530,7 +1505,7 @@ SUBROUTINE ukca_eqcomp(t,th2o,kstart,kend,kchmlev,lphocl,                      &
 !
 !-----------------------------------------------------------------------
 !
-USE ukca_config_constants_mod,  ONLY: boltzmann
+USE chemistry_constants_mod,  ONLY: boltzmann
 
 IMPLICIT NONE
 
@@ -1880,24 +1855,24 @@ IF ( iorder == 0 ) THEN
     jx = 0
     ier = 0
   ELSE
-    DO i = 1 , n
+    i_loop1: DO i = 1 , n
       IF ( x < xc(i) ) THEN
         ier = 0
-        EXIT
+        EXIT i_loop1
       END IF
-    END DO
+    END DO i_loop1
     jx = i - 1
   END IF
 ELSE IF ( x > xc(1) ) THEN
   jx = 0
   ier = 0
 ELSE
-  DO i = 1 , n
+  i_loop2: DO i = 1 , n
     IF ( x > xc(i) ) THEN
       ier = 0
-      EXIT
+      EXIT i_loop2
     END IF
-  END DO
+  END DO i_loop2
   jx = i - 1
 END IF
 !

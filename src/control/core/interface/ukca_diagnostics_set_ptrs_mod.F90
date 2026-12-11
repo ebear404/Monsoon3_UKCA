@@ -14,7 +14,7 @@
 ! by The University of Cambridge, University of Leeds,
 ! University of Oxford and The Met. Office.  See www.ukca.ac.uk
 !
-! Code Owner: Please refer to the UM file CodeOwners.txt
+! Code Owner: Please refer to UM file CodeOwners.txt
 ! This file belongs in section: UKCA
 !
 ! Code Description:
@@ -35,7 +35,7 @@ USE ukca_config_specification_mod, ONLY: ukca_config_spec_type,                &
 USE ukca_error_mod, ONLY: maxlen_message, maxlen_procname,                     &
                           errcode_diag_mismatch, error_report
 
-USE ukca_missing_data_mod, ONLY: imdi
+USE missing_data_mod, ONLY: imdi
 
 USE yomhook,             ONLY: lhook, dr_hook
 USE parkind1,            ONLY: jprb, jpim
@@ -169,13 +169,25 @@ IF (ALLOCATED(diagnostics%requests_ptr(dgroup_flat_real)%varnames)) THEN
 ELSE
 
   ! No request array set up for this group
+
   diagnostics%n_request(dgroup_flat_real) = 0
+
+  ! Check data array is absent
+  IF (PRESENT(data_flat_real)) THEN
+    error_code_ptr = errcode_diag_mismatch
+    IF (ASSOCIATED(diag2d_copy_out)) THEN
+      message_txt = message_txt_data_array_redundant // ' (flat real group)'
+    ELSE
+      message_txt =                                                            &
+        'Array present for unrequested diagnostic output (flat real group)'
+    END IF
+  END IF
 
 END IF
 
 IF (error_code_ptr > 0) THEN
-  CALL error_report(ukca_config%i_error_method, error_code_ptr, message_txt,   &
-                    RoutineName, msg_out=error_message, locn_out=error_routine)
+  CALL error_report(error_code_ptr, message_txt, RoutineName,                  &
+                    msg_out=error_message, locn_out=error_routine)
   IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName, zhook_out, zhook_handle)
   RETURN
 END IF
@@ -223,19 +235,33 @@ IF (ALLOCATED(diagnostics%requests_ptr(dgroup_fullht_real)%varnames)) THEN
 ELSE
 
   ! No request array set up for this group
+
   diagnostics%n_request(dgroup_fullht_real) = 0
+
+  ! Check data array is absent
+  IF (PRESENT(data_fullht_real)) THEN
+    error_code_ptr = errcode_diag_mismatch
+    IF (ASSOCIATED(diag3d_copy_out)) THEN
+      message_txt = message_txt_data_array_redundant //                        &
+                    ' (full height real group)'
+    ELSE
+      message_txt =                                                            &
+        'Array present for unrequested diagnostic output ' //                  &
+        '(full height real group)'
+    END IF
+  END IF
 
 END IF
 
 IF (error_code_ptr > 0) THEN
-  CALL error_report(ukca_config%i_error_method, error_code_ptr, message_txt,   &
-                    RoutineName, msg_out=error_message, locn_out=error_routine)
+  CALL error_report(error_code_ptr, message_txt, RoutineName,                  &
+                    msg_out=error_message, locn_out=error_routine)
   IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName, zhook_out, zhook_handle)
   RETURN
 END IF
 
 ! Record number of spatial dimensions in use for each diagnostic group
-! and set pointers only if any diagnostics are requested in this call.
+! and set pointers
 
 IF (ASSOCIATED(diag2d_copy_out)) THEN
   diagnostics%dimension_out(dgroup_flat_real) = imdi
@@ -249,15 +275,13 @@ ELSE
   diagnostics%dimension_out(dgroup_fullht_real) = 1
 END IF
 
-IF ( PRESENT(data_flat_real) .AND.                                             &
-       diagnostics%n_request(dgroup_flat_real) > 0 ) THEN
+IF (PRESENT(data_flat_real)) THEN
   diagnostics%value_0d_real_ptr => data_flat_real
 ELSE
   NULLIFY(diagnostics%value_0d_real_ptr)
 END IF
 
-IF ( PRESENT(data_fullht_real) .AND.                                           &
-       diagnostics%n_request(dgroup_fullht_real) > 0 ) THEN
+IF (PRESENT(data_fullht_real)) THEN
   diagnostics%value_1d_real_ptr => data_fullht_real
 ELSE
   NULLIFY(diagnostics%value_1d_real_ptr)
@@ -384,13 +408,25 @@ IF (ALLOCATED(diagnostics%requests_ptr(dgroup_flat_real)%varnames)) THEN
 ELSE
 
   ! No request array set up for this group
+
   diagnostics%n_request(dgroup_flat_real) = 0
+
+  ! Check data array is absent
+  IF (PRESENT(data_flat_real)) THEN
+    error_code_ptr = errcode_diag_mismatch
+    IF (ASSOCIATED(diag2d_copy_out)) THEN
+      message_txt = message_txt_data_array_redundant // ' (flat real group)'
+    ELSE
+      message_txt =                                                            &
+        'Array present for unrequested diagnostic output (flat real group)'
+    END IF
+  END IF
 
 END IF
 
 IF (error_code_ptr > 0) THEN
-  CALL error_report(ukca_config%i_error_method, error_code_ptr, message_txt,   &
-                    RoutineName, msg_out=error_message, locn_out=error_routine)
+  CALL error_report(error_code_ptr, message_txt, RoutineName,                  &
+                    msg_out=error_message, locn_out=error_routine)
   IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName, zhook_out, zhook_handle)
   RETURN
 END IF
@@ -440,19 +476,33 @@ IF (ALLOCATED(diagnostics%requests_ptr(dgroup_fullht_real)%varnames)) THEN
 ELSE
 
   ! No request array set up for this group
+
   diagnostics%n_request(dgroup_fullht_real) = 0
+
+  ! Check data array is absent
+  IF (PRESENT(data_fullht_real)) THEN
+    error_code_ptr = errcode_diag_mismatch
+    IF (ASSOCIATED(diag3d_copy_out)) THEN
+      message_txt = message_txt_data_array_redundant //                        &
+                    ' (full height real group)'
+    ELSE
+      message_txt =                                                            &
+        'Array present for unrequested diagnostic output ' //                  &
+        '(full height real group)'
+    END IF
+  END IF
 
 END IF
 
 IF (error_code_ptr > 0) THEN
-  CALL error_report(ukca_config%i_error_method, error_code_ptr, message_txt,   &
-                    RoutineName, msg_out=error_message, locn_out=error_routine)
+  CALL error_report(error_code_ptr, message_txt, RoutineName,                  &
+                    msg_out=error_message, locn_out=error_routine)
   IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName, zhook_out, zhook_handle)
   RETURN
 END IF
 
 ! Record number of spatial dimensions in use for each diagnostic group
-! and set pointers only if any diagnostics are requested in this call.
+! and set pointers
 
 IF (ASSOCIATED(diag2d_copy_out)) THEN
   diagnostics%dimension_out(dgroup_flat_real) = imdi
@@ -466,15 +516,13 @@ ELSE
   diagnostics%dimension_out(dgroup_fullht_real) = 3
 END IF
 
-IF (PRESENT(data_flat_real) .AND.                                              &
-      diagnostics%n_request(dgroup_flat_real) > 0 ) THEN
+IF (PRESENT(data_flat_real)) THEN
   diagnostics%value_2d_real_ptr => data_flat_real
 ELSE
   NULLIFY(diagnostics%value_2d_real_ptr)
 END IF
 
-IF (PRESENT(data_fullht_real) .AND.                                            &
-      diagnostics%n_request(dgroup_fullht_real) > 0 ) THEN
+IF (PRESENT(data_fullht_real)) THEN
   diagnostics%value_3d_real_ptr => data_fullht_real
 ELSE
   NULLIFY(diagnostics%value_3d_real_ptr)

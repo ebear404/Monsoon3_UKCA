@@ -176,8 +176,7 @@ USE ukca_constants,          ONLY:                                             &
     m_ra16no3,                                                                 &
     m_ra19no3
 
-USE ukca_um_legacy_mod,      ONLY: vkman, gg => g
-USE ukca_config_constants_mod, ONLY: rmol
+USE ukca_um_legacy_mod,      ONLY: rmol, vkman, gg => g
 USE parkind1,                ONLY: jprb, jpim
 USE yomhook,                 ONLY: lhook, dr_hook
 USE ereport_mod,             ONLY: ereport
@@ -766,7 +765,7 @@ END DO
 !
 so4_vd = 1.0 / r_null
 
-DO j = 1, ndepd
+outer_loop: DO j = 1, ndepd
   IF ( (speci(nldepd(j)) == 'ORGNIT    ') .OR.                                 &
        (speci(nldepd(j)) == 'ASOA      ') .OR.                                 &
        (speci(nldepd(j)) == 'BSOA      ') .OR.                                 &
@@ -790,9 +789,9 @@ DO j = 1, ndepd
       END DO
     END DO
 
-    EXIT
+    EXIT outer_loop
   END IF
-END DO
+END DO outer_loop
 
 IF (lhook) CALL dr_hook(ModuleName//':'//RoutineName,zhook_out,zhook_handle)
 RETURN
