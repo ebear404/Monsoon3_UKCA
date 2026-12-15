@@ -8832,10 +8832,10 @@ TYPE(asad_flux_defn), PARAMETER :: asad_oh_prod_budget(46) = &
     ['O(3P)     ','HOCl      '],['OH        ','ClO       ','          ','          ']), &
     asad_flux_defn('RXN',50503,'B',.TRUE.,0,5, &
     ['HO2       ','EtCO3     '],['OH        ','EtOO      ','CO2       ','          ']), &
-    asad_flux_defn('RXN',50503,'B',.TRUE.,0,5, & !2OH reaction
-    ['H2S       ','O(3P)     '],['OH        ','SO2       ','OH        ','          ']), &
-    asad_flux_defn('RXN',50503,'B',.TRUE.,0,5, & !2OH reaction
-    ['H2S       ','O(3P)     '],['OH        ','SO2       ','OH        ','          ']), &
+    asad_flux_defn('RXN',50503,'B',.TRUE.,0,6, & !2OH reaction
+    ['H2S       ','O(3P)     '],['OH        ','SO2       ','OH        ','O(3P)     ']), &
+    asad_flux_defn('RXN',50503,'B',.TRUE.,0,6, & !2OH reaction
+    ['H2S       ','O(3P)     '],['OH        ','SO2       ','OH        ','O(3P)     ']), &
     asad_flux_defn('RXN',50503,'J',.TRUE.,0,5, & 
     ['H2SO4     ','PHOTON    '],['SO3       ','OH        ','H         ','          ']), &
 !-----------------------------------------------------------------------
