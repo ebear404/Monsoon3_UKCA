@@ -8766,7 +8766,7 @@ asad_flux_defn('DEP',50155,'W',.TRUE.,0,1,                                     &
 ['          ','          ','          ','          '])                         &
 ]
 ! OH budgets
-TYPE(asad_flux_defn), PARAMETER :: asad_oh_prod_budget(42) = &
+TYPE(asad_flux_defn), PARAMETER :: asad_oh_prod_budget(46) = &
     [asad_flux_defn('RXN',50500,'B',.TRUE.,0,4, &
     ['O(1D)     ','H2O       '],['OH        ','OH        ','          ','          ']), &
     asad_flux_defn('RXN',50500,'B',.TRUE.,0,4, &
@@ -8830,6 +8830,14 @@ TYPE(asad_flux_defn), PARAMETER :: asad_oh_prod_budget(42) = &
     ['O(3P)     ','HCl       '],['OH        ','Cl        ','          ','          ']), &
     asad_flux_defn('RXN',50503,'B',.TRUE.,0,4, &
     ['O(3P)     ','HOCl      '],['OH        ','ClO       ','          ','          ']), &
+    asad_flux_defn('RXN',50503,'B',.TRUE.,0,5, &
+    ['HO2       ','EtCO3     '],['OH        ','EtOO      ','CO2       ','          ']), &
+    asad_flux_defn('RXN',50503,'B',.TRUE.,0,5, & !2OH reaction
+    ['H2S       ','O(3P)     '],['OH        ','SO2       ','OH        ','          ']), &
+    asad_flux_defn('RXN',50503,'B',.TRUE.,0,5, & !2OH reaction
+    ['H2S       ','O(3P)     '],['OH        ','SO2       ','OH        ','          ']), &
+    asad_flux_defn('RXN',50503,'J',.TRUE.,0,5, & 
+    ['H2SO4     ','PHOTON    '],['SO3       ','OH        ','H         ','          ']), &
 !-----------------------------------------------------------------------
 ! STASH 52504: OH from NOy sources (Photolysis)
 !-----------------------------------------------------------------------
@@ -8847,9 +8855,9 @@ TYPE(asad_flux_defn), PARAMETER :: asad_oh_prod_budget(42) = &
 !-----------------------------------------------------------------------
 ! STASH 52506: OH from O3 + other VOCs
 !-----------------------------------------------------------------------
-    asad_flux_defn('RXN',50506,'B',.TRUE.,0,4, &
+    asad_flux_defn('RXN',50506,'B',.TRUE.,1,4, & !Give 1 and 2 prefix as different RCs
     ['O3        ','MACR      '],['OH        ','MeCO3     ','          ','          ']), &
-    asad_flux_defn('RXN',50506,'B',.TRUE.,0,4, &
+    asad_flux_defn('RXN',50506,'B',.TRUE.,2,4, &
     ['O3        ','MACR      '],['OH        ','MeCO3     ','          ','          ']), &
 !-----------------------------------------------------------------------
 ! STASH 52507: OH from OVOC photolysis (ROOH)
@@ -8877,7 +8885,7 @@ TYPE(asad_flux_defn), PARAMETER :: asad_oh_prod_budget(42) = &
 !-----------------------------------------------------------------------
   ! OH Loss Budget for Strat-Trop (Section 2)
   !-----------------------------------------------------------------------
-  TYPE(asad_flux_defn), PARAMETER :: asad_oh_loss_budget(49) =              [ &
+  TYPE(asad_flux_defn), PARAMETER :: asad_oh_loss_budget(62) =              [ &
       !-----------------------------------------------------------------------
       ! STASH 50510: L_OH+HOy
       !-----------------------------------------------------------------------
@@ -8887,7 +8895,7 @@ TYPE(asad_flux_defn), PARAMETER :: asad_oh_prod_budget(42) = &
        asad_flux_defn('RXN',50510,'B',.TRUE.,0,4,                              &
        ['OH        ','H2O2      '],                                            &
        ['H2O       ','HO2       ','          ','          ']),                 &
-       asad_flux_defn('RXN',50510,'B',.TRUE.,0,4,                              &
+       asad_flux_defn('RXN',50510,'B',.TRUE.,0,3,                              &
        ['OH        ','HO2       '],                                            &
        ['H2O       ','          ','          ','          ']),                 &
        asad_flux_defn('RXN',50510,'B',.TRUE.,0,5,                              &
@@ -8938,6 +8946,12 @@ TYPE(asad_flux_defn), PARAMETER :: asad_oh_prod_budget(42) = &
        asad_flux_defn('RXN',50511,'T',.TRUE.,0,4,                              &
        ['OH        ','NO2       '],                                            &
        ['HONO2     ','m         ','          ','          ']),                 &
+       asad_flux_defn('RXN',50511,'B',.TRUE.,0,4,                              &
+       ['OH        ','MPAN      '],                                            &
+       ['HACET     ','NO2       ','          ','          ']),                 &
+       asad_flux_defn('RXN',50511,'B',.TRUE.,0,5,                              &
+       ['OH        ','NALD      '],                                            &
+       ['HCHO      ','CO        ','NO2       ','          ']),                 &
 !-----------------------------------------------------------------------
 ! STASH 50512: L_OH+isoprene
 !-----------------------------------------------------------------------
@@ -8947,10 +8961,10 @@ TYPE(asad_flux_defn), PARAMETER :: asad_oh_prod_budget(42) = &
        asad_flux_defn('RXN',50512,'B',.TRUE.,0,4,                              &
        ['OH        ','ISON      '],                                            &
        ['HACET     ','NALD      ','          ','          ']),                 &
-       asad_flux_defn('RXN',50512,'B',.TRUE.,0,3,                              &
+       asad_flux_defn('RXN',50512,'B',.TRUE.,1,3,                              & !Add 1 and 2 prefix for multiple RCs
        ['OH        ','MACR      '],                                            &
        ['MACRO2    ','          ','          ','          ']),                 &
-       asad_flux_defn('RXN',50512,'B',.TRUE.,0,3,                              &
+       asad_flux_defn('RXN',50512,'B',.TRUE.,2,3,                              &
        ['OH        ','MACR      '],                                            &
        ['MACRO2    ','          ','          ','          ']),                 &
        asad_flux_defn('RXN',50512,'B',.TRUE.,0,3,                              &
@@ -8983,10 +8997,10 @@ TYPE(asad_flux_defn), PARAMETER :: asad_oh_prod_budget(42) = &
        asad_flux_defn('RXN',50513,'B',.TRUE.,0,4,                              &
        ['OH        ','MGLY      '],                                            &
        ['MeCO3     ','CO        ','          ','          ']),                 &
-       asad_flux_defn('RXN',50513,'B',.TRUE.,0,4,                              &
+       asad_flux_defn('RXN',50513,'B',.TRUE.,1,4,                              &!Add 1 and 2 prefix for multiple RCs
        ['OH        ','Me2CO     '],                                            &
        ['H2O       ','MeCOCH2OO ','          ','          ']),                 &
-       asad_flux_defn('RXN',50513,'B',.TRUE.,0,4,                              &
+       asad_flux_defn('RXN',50513,'B',.TRUE.,2,4,                              &
        ['OH        ','Me2CO     '],                                            &
        ['H2O       ','MeCOCH2OO ','          ','          ']),                 &
        asad_flux_defn('RXN',50513,'B',.TRUE.,0,4,                              &
@@ -9013,33 +9027,66 @@ TYPE(asad_flux_defn), PARAMETER :: asad_oh_prod_budget(42) = &
        asad_flux_defn('RXN',50513,'B',.TRUE.,0,4,                              &
        ['OH        ','n-PrOOH   '],                                            &
        ['n-PrOO    ','H2O       ','          ','          ']),                 &
+       asad_flux_defn('RXN',50513,'B',.TRUE.,0,5,                              &
+       ['OH        ','HCOOH     '],                                            &
+       ['CO2       ','H2O       ','H         ','          ']),                 &
+       asad_flux_defn('RXN',50513,'B',.TRUE.,0,3,                              &
+       ['Monoterp  ','OH        '],                                            &
+       ['Sec_Org   ','          ','          ','          ']),                 &
 !-----------------------------------------------------------------------
 ! STASH 50514: L_Rest
 !-----------------------------------------------------------------------
-       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                             &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
        ['OH        ','MeBr      '],                                            &
        ['Br        ','H2O       ','          ','          ']),                 &
-       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                             &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
        ['OH        ','ClO       '],                                            &
        ['HCl       ','O2        ','          ','          ']),                 &
-       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                             &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
        ['OH        ','ClO       '],                                            &
        ['HO2       ','Cl        ','          ','          ']),                 &
-       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                             &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
        ['OH        ','H2        '],                                            &
        ['H2O       ','H         ','          ','          ']),                 &
-       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                             &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
        ['OH        ','HBr       '],                                            &
        ['H2O       ','Br        ','          ','          ']),                 &
-       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                             &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
        ['OH        ','HCl       '],                                            &
        ['H2O       ','Cl        ','          ','          ']),                 &
-       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                             &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
        ['OH        ','HOCl      '],                                            &
        ['ClO       ','H2O       ','          ','          ']),                 &
-       asad_flux_defn('RXN',50514,'T',.TRUE.,0,4,                             &
+       asad_flux_defn('RXN',50514,'T',.TRUE.,0,4,                              &
        ['OH        ','SO2       '],                                            &
-       ['SO3       ','HO2       ','          ','          '])                  &
+       ['SO3       ','HO2       ','          ','          ']),                 &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
+       ['BrO       ','OH        '],                                            &
+       ['Br        ','HO2       ','          ','          ']),                 &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
+       ['OH        ','OClO      '],                                            &
+       ['HOCl      ','O2        ','          ','          ']),                 &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
+       ['CS2       ','OH        '],                                            &
+       ['COS       ','SO2       ','          ','          ']),                 &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,3,                              &
+       ['DMS       ','OH        '],                                            &
+       ['SO2       ','          ','          ','          ']),                 &
+       asad_flux_defn('RXN',50514,'T',.TRUE.,0,4,                              &
+       ['DMS       ','OH        '],                                            &
+       ['DMSO      ','HO2       ','          ','          ']),                 &
+       asad_flux_defn('RXN',50514,'T',.TRUE.,0,4,                              &
+       ['DMS       ','OH        '],                                            &
+       ['SO2       ','MeOO      ','          ','          ']),                 &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
+       ['DMSO      ','OH        '],                                            &
+       ['SO2       ','MSA       ','          ','          ']),                 &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
+       ['H2S       ','OH        '],                                            &
+       ['SO2       ','H2O       ','          ','          ']),                 &
+       asad_flux_defn('RXN',50514,'B',.TRUE.,0,4,                              &
+       ['COS       ','OH        '],                                            &
+       ['CO2       ','SO2       ','          ','          '])                  &
     ]
 
 
